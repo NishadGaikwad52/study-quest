@@ -278,7 +278,8 @@ const MODES = {
   test:"Test: choose one or more chapters from a subject and answer them, timed or untimed.",
   exam:"Exam: a mixed paper that pulls from every chapter in the subject."
 };
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = "gemini-3.8-flash";
+const GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const QS_PER_GENERATION = 8;
 
 /* ---------- Built-in CBSE Class 9 question bank ---------- */
@@ -440,16 +441,22 @@ async function callGemini(prompt){
       }
     }
   };
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,{
-    method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":key}, body:JSON.stringify(body)
-  });
-  if(!r.ok){
-    let msg=""; try{ msg=(await r.json()).error.message; }catch(e){}
-    throw new Error(`HTTP ${r.status}${msg?": "+msg:""}`);
+  let lastErr;
+  for(const model of GEMINI_FALLBACK_MODELS){
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
+      method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":key}, body:JSON.stringify(body)
+    });
+    if(!r.ok){
+      let msg=""; try{ msg=(await r.json()).error.message; }catch(e){}
+      lastErr = new Error(`HTTP ${r.status}${msg?": "+msg:""}`);
+      if(r.status===404 || r.status===429) continue;
+      throw lastErr;
+    }
+    const j=await r.json();
+    const txt=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("");
+    return JSON.parse(txt);
   }
-  const j=await r.json();
-  const txt=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("");
-  return JSON.parse(txt);
+  throw lastErr || new Error("Gemini request failed.");
 }
 
 function buildPrompt(ch, text, count){
