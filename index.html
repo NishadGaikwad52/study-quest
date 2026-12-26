@@ -194,18 +194,25 @@
       </div>
     </div>
     <div id="evalArea" class="hidden" style="margin-top:18px">
+      <div id="aiVerdictWrap" class="hidden" style="margin-bottom:16px">
+        <div class="cap">AI Evaluation</div>
+        <div class="inset" id="aiVerdictBox"></div>
+        <div class="row" style="margin-top:12px"><button class="primary" id="nextQBtn">Next question</button></div>
+      </div>
       <div class="cap">Model answer</div>
       <div class="inset" id="modelAnswer"></div>
-      <div class="cap">Key points (tick what you covered)</div>
+      <div class="cap" id="kpCap">Key points</div>
       <div class="checklist" id="keyPoints"></div>
-      <div class="cap">Self-rating</div>
-      <div class="ratings">
-        <button data-rate="0">Fail</button>
-        <button data-rate="1">Hard</button>
-        <button data-rate="2">Good</button>
-        <button data-rate="3">Easy</button>
+      <div id="selfRateWrap" class="hidden">
+        <div class="cap">Self-rating (offline fallback)</div>
+        <div class="ratings">
+          <button data-rate="0">Fail</button>
+          <button data-rate="1">Hard</button>
+          <button data-rate="2">Good</button>
+          <button data-rate="3">Easy</button>
+        </div>
+        <p class="meta" id="xpPreview" style="margin-top:8px"></p>
       </div>
-      <p class="meta" id="xpPreview" style="margin-top:8px"></p>
     </div>
   </section>
 </div>
@@ -691,15 +698,121 @@ function renderTimer(){
   const m=String(Math.floor(rem/60)).padStart(2,"0"), ss=String(rem%60).padStart(2,"0");
   $("#timerDisplay").textContent=`${m}:${ss}`+(state.limitSec?" left":"");
 }
-function grade(){
+async function callGeminiGrade(q, userAnswer, keyPoints){
+  const key=getKey(); if(!key) throw new Error("No Gemini key");
+  const prompt = `You are a strict, fair CBSE Class 9 / NSEJS examiner. Grade the student's answer honestly — do NOT be lenient.
+Question: ${q.q}
+Model answer: ${q.a}
+Key points to check (${keyPoints.length} items):
+${keyPoints.map((k,i)=>`${i+1}. ${k}`).join("\n")}
+
+Student's answer:
+${userAnswer}
+
+Rules:
+- Score from 0 to 10 based on factual accuracy, completeness, and key points covered.
+- "verdict" must be one of: "Fail" (0-3), "Hard" (4-5), "Good" (6-8), "Easy" (9-10).
+- "covered" must be an array of exactly ${keyPoints.length} booleans, true only if the student clearly covered that key point.
+- "feedback" must be 1 to 2 concise sentences stating what was right and what was missing or wrong.`;
+  const body={
+    contents:[{parts:[{text:prompt}]}],
+    generationConfig:{
+      responseMimeType:"application/json",
+      temperature:0.2,
+      responseSchema:{
+        type:"OBJECT",
+        properties:{
+          score:{type:"INTEGER"},
+          verdict:{type:"STRING"},
+          feedback:{type:"STRING"},
+          covered:{type:"ARRAY",items:{type:"BOOLEAN"}}
+        },
+        required:["score","verdict","feedback","covered"]
+      }
+    }
+  };
+  let lastErr;
+  for(const model of [GEMINI_FAST_MODEL, ...GEMINI_FALLBACK_MODELS]){
+    const ac = new AbortController();
+    const t = setTimeout(()=>ac.abort(), 12000);
+    let r;
+    try{
+      r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
+        method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":key}, body:JSON.stringify(body), signal:ac.signal
+      });
+    }catch(e){
+      clearTimeout(t);
+      lastErr = new Error(e.name==="AbortError" ? `${model} timed out` : e.message);
+      continue;
+    }
+    clearTimeout(t);
+    if(!r.ok){
+      let msg=""; try{ msg=(await r.json()).error.message; }catch(e){}
+      lastErr = new Error(`HTTP ${r.status}${msg?": "+msg:""}`);
+      if(r.status===404 || r.status===429 || r.status>=500) continue;
+      throw lastErr;
+    }
+    const j=await r.json();
+    const txt=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||"").join("");
+    return JSON.parse(txt);
+  }
+  throw lastErr || new Error("AI grading failed.");
+}
+
+async function grade(){
   const q=state.cur; if(!q) return;
+  const userAns=$("#answerBox").value.trim();
+  const keyPoints=(q.k&&q.k.length ? q.k : ["Core idea covered","Key term used","Explanation or derivation complete"]);
   $("#modelAnswer").textContent=q.a;
-  const kp=$("#keyPoints");
-  kp.innerHTML = (q.k&&q.k.length ? q.k : ["Core idea covered","Key term used","Explanation or derivation complete"])
-    .map((k,i)=>`<label><input type="checkbox" data-kp="${i}"> <span>${esc(k)}</span></label>`).join("");
-  $("#evalArea").classList.remove("hidden");
   $("#answerBox").disabled=true; $("#gradeBtn").disabled=true; $("#skipBtn").disabled=true;
   stopTimer();
+
+  const kp=$("#keyPoints");
+  const applyAiResult = (res)=>{
+    const score = Math.max(0, Math.min(10, Number(res.score)||0));
+    const vRaw = String(res.verdict||"").toLowerCase();
+    const r = vRaw==="easy" ? 3 : vRaw==="good" ? 2 : vRaw==="hard" ? 1 : 0;
+    const labels = ["Fail","Hard","Good","Easy"];
+    const cov = Array.isArray(res.covered) ? res.covered : [];
+    const got = keyPoints.reduce((acc,_,i)=>acc+(cov[i]?1:0), 0);
+    const base=[5,10,20,30][r], bonus= keyPoints.length ? Math.round(20*got/keyPoints.length) : 0;
+    const xp = base + bonus;
+
+    kp.innerHTML = keyPoints.map((k,i)=>`<label><input type="checkbox" disabled ${cov[i]?"checked":""}> <span>${esc(k)}</span></label>`).join("");
+    $("#kpCap").textContent = `Key points (${got}/${keyPoints.length} covered)`;
+    const badgeCls = r===3?"easy":r===2?"easy":r===1?"medium":"hard";
+    $("#aiVerdictBox").innerHTML = `<div style="margin-bottom:8px"><span class="badge ${badgeCls}">${score}/10 · ${labels[r]}</span><span class="badge subj">+${xp} XP</span></div><div>${esc(res.feedback||"")}</div>`;
+    $("#aiVerdictWrap").classList.remove("hidden");
+    $("#selfRateWrap").classList.add("hidden");
+    $("#evalArea").classList.remove("hidden");
+    awardXp(xp); touchStreak(); recordStat(q.subject, r); renderHud();
+    toast(`AI graded: ${score}/10 (${labels[r]}) · +${xp} XP`);
+  };
+
+  if(!userAns){
+    applyAiResult({score:0, verdict:"Fail", feedback:"No answer was written.", covered:keyPoints.map(()=>false)});
+    return;
+  }
+
+  if(getKey()){
+    $("#gradeBtn").textContent="Grading...";
+    try{
+      const res = await callGeminiGrade(q, userAns, keyPoints);
+      $("#gradeBtn").textContent="Evaluate / Grade";
+      applyAiResult(res);
+      return;
+    }catch(e){
+      $("#gradeBtn").textContent="Evaluate / Grade";
+      toast("AI grading unavailable ("+e.message+"), falling back to self-grade.");
+    }
+  }
+
+  // Offline / no-key fallback
+  $("#aiVerdictWrap").classList.add("hidden");
+  $("#selfRateWrap").classList.remove("hidden");
+  $("#kpCap").textContent = "Key points (tick what you covered)";
+  kp.innerHTML = keyPoints.map((k,i)=>`<label><input type="checkbox" data-kp="${i}"> <span>${esc(k)}</span></label>`).join("");
+  $("#evalArea").classList.remove("hidden");
   kp.onchange=updatePreview; updatePreview();
 }
 function updatePreview(){
@@ -873,6 +986,7 @@ function init(){
   $("#timedSel").onchange=()=>{ if(state.queue.length) toast("Timer applies from next question."); };
   $("#timerToggle").onclick=()=>{ state.timerOn=!state.timerOn; $("#timerToggle").textContent=state.timerOn?"Pause timer":"Resume timer"; };
   $("#gradeBtn").onclick=grade;
+  $("#nextQBtn").onclick=()=>{ state.idx++; showQuestion(); };
   $("#skipBtn").onclick=()=>{ state.idx++; showQuestion(); };
   $$(".ratings button").forEach(b=>b.onclick=()=>rate(Number(b.dataset.rate)));
 
