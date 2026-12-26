@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Quest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root { --canvas:#F3EBDA; --ink:#181613; --meta:#3A3630; --line:1px solid #181613; --accent:#181613; }
+  * { box-sizing:border-box; border-radius:0; box-shadow:none !important; }
+  body { margin:0; background:var(--canvas); color:var(--ink); font-family:'Instrument Sans', system-ui, sans-serif; font-size:15px; line-height:1.5; }
+  .mono { font-family:'Spline Sans Mono', ui-monospace, monospace; }
+  header { border-bottom:var(--line); padding:14px 20px; display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between; }
+  h1 { font-size:22px; margin:0; letter-spacing:-0.02em; }
+  .hud { display:flex; gap:0; border:var(--line); }
+  .hud div { padding:6px 12px; border-right:var(--line); font-family:'Spline Sans Mono',monospace; font-size:12px; color:var(--meta); }
+  .hud div:last-child { border-right:none; }
+  .hud b { display:block; color:var(--ink); font-size:16px; }
+  .bar { height:6px; border:var(--line); margin-top:4px; width:140px; }
+  .bar span { display:block; height:100%; background:var(--ink); width:0; }
+  nav { display:flex; border-bottom:var(--line); }
+  nav button { flex:1; }
+  button { font-family:inherit; font-size:14px; background:var(--canvas); color:var(--ink); border:var(--line); padding:9px 14px; cursor:pointer; }
+  button:hover { background:var(--ink); color:var(--canvas); }
+  button.active { background:var(--ink); color:var(--canvas); }
+  button:disabled { opacity:.4; cursor:default; background:var(--canvas); color:var(--ink); }
+  nav button { border-top:none; border-bottom:none; border-left:none; }
+  main { padding:20px; max-width:960px; margin:0 auto; }
+  section.card { border:var(--line); padding:16px; margin-bottom:16px; }
+  section.card h2 { font-size:15px; margin:0 0 10px; font-family:'Spline Sans Mono',monospace; text-transform:uppercase; letter-spacing:.08em; color:var(--meta); font-weight:500; }
+  input, select, textarea { font-family:inherit; font-size:14px; background:var(--canvas); color:var(--ink); border:var(--line); padding:8px 10px; width:100%; }
+  textarea { min-height:220px; resize:vertical; font-family:'Spline Sans Mono',monospace; font-size:13px; }
+  label { font-size:12px; color:var(--meta); font-family:'Spline Sans Mono',monospace; display:block; margin:8px 0 4px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
+  .row > * { flex:1; min-width:150px; }
+  .row > button { flex:0 0 auto; min-width:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { padding:4px 10px; font-size:12px; }
+  .meta { color:var(--meta); font-size:13px; }
+  .q { font-size:18px; font-weight:600; margin:6px 0 12px; }
+  .tag { display:inline-block; border:var(--line); padding:1px 7px; font-family:'Spline Sans Mono',monospace; font-size:11px; color:var(--meta); margin-right:6px; }
+  .timer { font-family:'Spline Sans Mono',monospace; font-size:20px; }
+  ul.doc-list { list-style:none; padding:0; margin:0; }
+  ul.doc-list li { border-top:var(--line); padding:10px 0; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
+  ul.doc-list li:first-child { border-top:none; }
+  .model { border-top:var(--line); margin-top:14px; padding-top:12px; }
+  .checklist label { display:flex; gap:8px; align-items:flex-start; color:var(--ink); font-family:inherit; font-size:14px; margin:6px 0; }
+  .checklist input { width:auto; }
+  .ratings { display:grid; grid-template-columns:repeat(4,1fr); gap:0; border:var(--line); }
+  .ratings button { border:none; border-right:var(--line); }
+  .ratings button:last-child { border-right:none; }
+  .toast { position:fixed; bottom:16px; right:16px; border:var(--line); background:var(--ink); color:var(--canvas); padding:10px 14px; font-family:'Spline Sans Mono',monospace; font-size:13px; display:none; }
+  .hidden { display:none !important; }
+  @media (max-width:640px){ .ratings{grid-template-columns:repeat(2,1fr);} .hud{flex-wrap:wrap;} }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="mono meta" style="font-size:11px">NISHAD / CBSE CLASS 9</div>
+    <h1>Study Quest</h1>
+  </div>
+  <div class="hud">
+    <div>LEVEL<b id="hudLevel">1</b></div>
+    <div>XP<b id="hudXp">0</b><div class="bar"><span id="hudBar"></span></div></div>
+    <div>STREAK<b id="hudStreak">0d</b></div>
+    <div>CARDS<b id="hudCards">0</b></div>
+  </div>
+</header>
+<nav>
+  <button data-tab="study" class="active">Study</button>
+  <button data-tab="library">Library</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+<main>
+
+<!-- STUDY TAB -->
+<div id="tab-study">
+  <section class="card">
+    <h2>Mode</h2>
+    <div class="chips" id="modeChips">
+      <button data-mode="practice" class="active">Practice Mode</button>
+      <button data-mode="test">Test Mode</button>
+      <button data-mode="exam">Exam Mode</button>
+    </div>
+    <p class="meta" id="modeDesc" style="margin:10px 0 0"></p>
+    <div class="row" style="margin-top:10px">
+      <div id="scopeWrap"><label for="scopeSel">Scope</label><select id="scopeSel"></select></div>
+      <div id="timerWrap" class="hidden"><label for="timedSel">Timer</label>
+        <select id="timedSel"><option value="untimed">Untimed</option><option value="timed">Timed (5 min per question)</option></select></div>
+      <button id="startBtn">Start session</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="sessionCard">
+    <div class="row" style="justify-content:space-between">
+      <div class="meta mono" id="progressTxt"></div>
+      <div class="row" style="flex:0 0 auto">
+        <div class="timer" id="timerDisplay">00:00</div>
+        <button id="timerToggle">Pause timer</button>
+      </div>
+    </div>
+    <div id="questionArea">
+      <div><span class="tag" id="qSubject"></span><span class="tag" id="qSource"></span><span class="tag" id="qDiff"></span></div>
+      <div class="q" id="qText"></div>
+      <label for="answerBox">Your answer (write full derivations freely)</label>
+      <textarea id="answerBox" placeholder="Recall as much as you can before grading..."></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="gradeBtn">Evaluate / Grade</button>
+        <button id="skipBtn">Skip</button>
+        <button id="genBtn" class="hidden">Generate fresh questions (Gemini)</button>
+      </div>
+    </div>
+    <div id="evalArea" class="model hidden">
+      <label>Model answer</label>
+      <div id="modelAnswer" style="white-space:pre-wrap"></div>
+      <label style="margin-top:14px">Key points checklist (tick what you covered)</label>
+      <div class="checklist" id="keyPoints"></div>
+      <label style="margin-top:14px">Self-rating</label>
+      <div class="ratings">
+        <button data-rate="0">Fail</button>
+        <button data-rate="1">Hard</button>
+        <button data-rate="2">Good</button>
+        <button data-rate="3">Easy</button>
+      </div>
+      <p class="meta" id="xpPreview" style="margin-top:8px"></p>
+    </div>
+  </section>
+</div>
+
+<!-- LIBRARY TAB -->
+<div id="tab-library" class="hidden">
+  <section class="card">
+    <h2>Upload notes or PDF</h2>
+    <div class="row">
+      <div><label for="docTitle">Title</label><input id="docTitle" placeholder="e.g. Motion chapter notes"></div>
+      <div><label for="docSubject">Subject</label>
+        <select id="docSubject"></select></div>
+    </div>
+    <div class="row">
+      <div><label for="docCustom">Custom subject (if Custom)</label><input id="docCustom" placeholder="e.g. Hindi"></div>
+    </div>
+    <div class="row">
+      <div><label for="docFile">File (.pdf or .txt / .md)</label><input type="file" id="docFile" accept=".pdf,.txt,.md"></div>
+      <div><label for="docPaste">Or paste notes</label><textarea id="docPaste" style="min-height:90px"></textarea></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="saveDocBtn">Save to library</button><span class="meta" id="uploadStatus"></span></div>
+  </section>
+  <section class="card">
+    <h2>Saved documents</h2>
+    <ul class="doc-list" id="docList"></ul>
+    <p class="meta" id="emptyDocs">No documents yet. The built-in CBSE question bank works without uploads.</p>
+  </section>
+</div>
+
+<!-- SETTINGS TAB -->
+<div id="tab-settings" class="hidden">
+  <section class="card">
+    <h2>Gemini API key (optional)</h2>
+    <p class="meta">Stored only in this browser (localStorage). Used to generate fresh active recall questions from your uploaded document chunks. The built-in bank works without it.</p>
+    <div class="row">
+      <div><label for="apiKey">API key</label><input id="apiKey" type="password" placeholder="AIza..."></div>
+      <button id="saveKeyBtn">Save key</button>
+      <button id="clearKeyBtn">Clear</button>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Progress</h2>
+    <p class="meta" id="statsTxt"></p>
+    <button id="resetBtn">Reset XP, streak and history</button>
+  </section>
+</div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+const SUBJECTS = ["Physics","Chemistry","Math","History","Civics","Geography","Marathi","Biology","Custom"];
+const MODES = {
+  practice:"Practice: pick one document or subject and drill specific questions.",
+  test:"Test: focused drill on one subject, timed or untimed.",
+  exam:"Exam: mixed recall across ALL saved documents and subjects."
+};
+
+/* ---------- Built-in CBSE Class 9 question bank ---------- */
+const BANK = [
+ {id:"ph-we-1",subject:"Physics",topic:"Work & Energy",diff:"Easy",q:"Define work in physics. Derive the condition under which work done is zero, and state its SI unit.",a:"Work is done when a force causes displacement of an object in the direction of the force. W = F × s × cos θ, where θ is the angle between force and displacement. Work is zero when F = 0, s = 0, or θ = 90°. SI unit: joule (J), where 1 J = 1 N·m.",k:["W = F s cos θ","Angle between F and s matters","Zero when θ = 90°, F = 0 or s = 0","SI unit is joule (N·m)"]},
+ {id:"ph-we-2",subject:"Physics",topic:"Work & Energy",diff:"Medium",q:"Derive the expression for kinetic energy of a body of mass m moving with velocity v, starting from rest under constant force.",a:"Let a body of mass m start from rest and be acted on by constant force F, giving acceleration a = F/m (Newton's second law). After displacement s, v² = u² + 2as = 2as (u = 0). Work done W = F s = m a s = ½mv². This work is stored as kinetic energy: KE = ½mv².",k:["Start from rest, u = 0","Newton's 2nd law: F = ma","Equation of motion v² = 2as","W = Fs = ½mv² so KE = ½mv²"]},
+ {id:"ph-we-3",subject:"Physics",topic:"Work & Energy",diff:"Medium",q:"State the law of conservation of energy and explain with the example of a freely falling body.",a:"Energy can neither be created nor destroyed; it only transforms from one form to another, and total energy of an isolated system remains constant. For a freely falling body dropped from height h, at the top PE = mgh and KE = 0. Just before hitting the ground PE = 0 and KE = mgh (neglecting air resistance). At any point total energy PE + KE = mgh remains constant.",k:["Energy neither created nor destroyed","Total energy of isolated system constant","At top: PE = mgh, KE = 0","Total mechanical energy constant = mgh"]},
+ {id:"ph-we-4",subject:"Physics",topic:"Work & Energy",diff:"Hard",q:"Define power. A 60 kg person climbs a staircase of 20 steps each 0.2 m high in 10 s. Calculate the power expended (g = 10 m/s²).",a:"Power is the rate of doing work: P = W/t. Work = mgh = 60 × 10 × (20 × 0.2) = 60 × 10 × 4 = 2400 J. Power = 2400 / 10 = 240 W. SI unit is watt (1 W = 1 J/s).",k:["P = W / t","Height total = 20 × 0.2 = 4 m","W = mgh = 2400 J","P = 240 W"]},
+ {id:"ph-mo-1",subject:"Physics",topic:"Motion",diff:"Easy",q:"Define uniform and non-uniform motion. Give one example of each.",a:"A body in uniform motion covers equal distances in equal intervals of time, however small. Non-uniform motion covers unequal distances in equal intervals. Example of uniform: a car moving at steady 60 km/h on a straight highway. Example of non-uniform: a bus stopping and starting in city traffic.",k:["Uniform: equal distance in equal time","Non-uniform: unequal distances","Valid example for each"]},
+ {id:"ph-mo-2",subject:"Physics",topic:"Motion",diff:"Medium",q:"Derive the three equations of uniform motion using velocity-time graph: v = u + at, s = ut + ½at², v² = u² + 2as.",a:"Consider a body with initial velocity u, uniform acceleration a, final velocity v at time t. Acceleration a = (v − u)/t gives v = u + at. Displacement s = area under v-t graph = area of rectangle ut + triangle ½(v − u)t = ut + ½at². Substituting t = (v − u)/a into s gives v² = u² + 2as.",k:["a = (v − u)/t gives v = u + at","Displacement = area under v-t graph","Rectangle ut plus triangle ½at²","Eliminate t to get v² = u² + 2as"]},
+ {id:"ph-mo-3",subject:"Physics",topic:"Motion",diff:"Medium",q:"Distinguish between distance and displacement with an example. Can displacement be zero when distance is not?",a:"Distance is the total path length covered, a scalar. Displacement is the shortest straight-line change in position from initial to final point, a vector. Example: walking one full circle of radius r gives distance 2πr but displacement zero. Yes, displacement can be zero when distance is non-zero.",k:["Distance is scalar, displacement is vector","Total path vs shortest change in position","Circle example: displacement zero, distance 2πr"]},
+ {id:"ph-mo-4",subject:"Physics",topic:"Motion",diff:"Hard",q:"A car starts from rest and accelerates uniformly at 2 m/s² for 5 s. Find the velocity at the end of 5 s and distance covered.",a:"u = 0, a = 2 m/s², t = 5 s. v = u + at = 0 + 2 × 5 = 10 m/s. s = ut + ½at² = 0 + ½ × 2 × 25 = 25 m.",k:["v = u + at = 10 m/s","s = ut + ½at²","s = 25 m"]},
+ {id:"ph-gr-1",subject:"Physics",topic:"Gravitation",diff:"Easy",q:"State Newton's universal law of gravitation and write its mathematical form.",a:"Every object in the universe attracts every other object with a force directly proportional to the product of their masses and inversely proportional to the square of the distance between their centres. F = G m1 m2 / r², where G = 6.67 × 10^−11 N m² kg^−2.",k:["Every object attracts every other","F ∝ m1 m2","F ∝ 1/r²","F = G m1 m2 / r²"]},
+ {id:"ph-gr-2",subject:"Physics",topic:"Gravitation",diff:"Medium",q:"Define free fall and acceleration due to gravity. Show that g is independent of the mass of the falling body.",a:"Free fall is motion under gravity alone, with no air resistance. Acceleration due to gravity g is the acceleration produced in a body by Earth's gravitational pull. Weight W = mg and F = GMm/R² gives mg = GMm/R², so g = GM/R². Mass m cancels, so g is independent of the body's mass.",k:["Free fall: only gravity acts","mg = GMm/R²","g = GM/R²","m cancels, so g independent of mass"]},
+ {id:"ph-gr-3",subject:"Physics",topic:"Gravitation",diff:"Hard",q:"Explain why the weight of an object is different on the Moon and the Earth, and calculate the weight of a 10 kg mass on the Moon if g_moon = 1/6 of g_earth (g = 10 m/s²).",a:"Weight is the gravitational force on a body, W = mg. Moon's mass and radius are smaller, so its g is smaller, and the same mass weighs less there while mass itself stays constant. Weight on Moon = 10 × (10/6) = 16.7 N (approx.), i.e. 10 × 10 / 6 ≈ 16.67 N.",k:["Weight = mg depends on local g","Mass constant, weight varies","g_moon = 10/6 m/s²","W ≈ 16.67 N"]},
+ {id:"ph-gr-4",subject:"Physics",topic:"Gravitation",diff:"Medium",q:"Define thrust and pressure. Why does a sharp knife cut better than a blunt one?",a:"Thrust is the force acting normal to a surface. Pressure is thrust per unit area: P = F/A, SI unit pascal (N/m²). A sharp knife has very small area of contact, so for the same force the pressure is very large, making it cut easily.",k:["Thrust = normal force","P = F/A","Pa = N/m²","Small area gives large pressure"]},
+ {id:"ch-1",subject:"Chemistry",topic:"Matter",diff:"Easy",q:"State the postulates of Dalton's atomic theory.",a:"All matter is made of tiny indivisible particles called atoms. Atoms of the same element are identical in mass and properties. Atoms of different elements differ in mass and properties. Atoms combine in simple whole-number ratios to form compounds. Atoms are neither created nor destroyed in chemical reactions.",k:["Matter made of atoms","Same element atoms identical","Different element atoms differ","Simple whole-number ratio","Atoms neither created nor destroyed"]},
+ {id:"ch-2",subject:"Chemistry",topic:"Matter",diff:"Medium",q:"Differentiate between a mixture and a compound with two examples each.",a:"A mixture has components in variable proportions and retains its own properties; it can be separated by physical means. A compound has fixed proportions by mass, new properties, and is separated only chemically. Mixture examples: sand and water, air. Compound examples: water (H2O), carbon dioxide.",k:["Mixture: variable ratio, retains properties","Compound: fixed ratio, new properties","Mixture separable physically","Two examples each"]},
+ {id:"ch-3",subject:"Chemistry",topic:"Atoms & Molecules",diff:"Medium",q:"Define valency. Find the valency of oxygen and the formula of aluminium oxide given Al valency 3.",a:"Valency is the combining capacity of an element, equal to the number of electrons gained, lost or shared by an atom. Oxygen has valency 2. Aluminium (valency 3) and oxygen (valency 2) combine by criss-cross: Al2O3.",k:["Valency = combining capacity","Oxygen valency 2","Criss-cross gives Al2O3"]},
+ {id:"ch-4",subject:"Chemistry",topic:"Atoms & Molecules",diff:"Hard",q:"Calculate the molar mass of calcium carbonate (CaCO3) using atomic masses Ca = 40, C = 12, O = 16.",a:"CaCO3 = 1 Ca + 1 C + 3 O = 40 + 12 + 3 × 16 = 40 + 12 + 48 = 100 g/mol.",k:["One Ca, one C, three O","40 + 12 + 48","Molar mass = 100 g/mol"]},
+ {id:"ch-5",subject:"Chemistry",topic:"Structure of Atom",diff:"Medium",q:"Describe Rutherford's alpha particle scattering experiment and state two conclusions.",a:"Rutherford directed alpha particles at a thin gold foil. Most passed straight through, some deflected by small angles, and very few (about 1 in 8000) bounced back. Conclusions: the atom is mostly empty space; it has a small, dense, positively charged nucleus at its centre.",k:["Alpha particles on thin gold foil","Most passed straight through","Few deflected or bounced back","Atom mostly empty space","Small dense positive nucleus"]},
+ {id:"bi-1",subject:"Biology",topic:"Cell",diff:"Easy",q:"State the cell theory and name the scientist who discovered the cell.",a:"Cell theory: all living organisms are made of cells; the cell is the basic unit of structure and function; all cells arise from pre-existing cells. Robert Hooke discovered the cell in 1665 while observing cork.",k:["Living things made of cells","Cell is basic unit","Cells come from pre-existing cells","Robert Hooke, cork"]},
+ {id:"bi-2",subject:"Biology",topic:"Cell",diff:"Medium",q:"Differentiate between plant cell and animal cell with three points.",a:"Plant cell has a rigid cell wall of cellulose; animal cell has only a cell membrane. Plant cell has large central vacuole and chloroplasts; animal cell has small or no vacuoles and no chloroplasts. Plant cells are generally rectangular; animal cells are generally round or irregular.",k:["Cell wall in plant only","Large vacuole in plant","Chloroplasts in plant only","Shape difference"]},
+ {id:"bi-3",subject:"Biology",topic:"Tissues",diff:"Medium",q:"Name the four types of animal tissues and state one function of each.",a:"Epithelial tissue: covers body surfaces, protection and absorption. Connective tissue: binds and supports, e.g. blood, bone. Muscular tissue: movement through contraction. Nervous tissue: transmits electrical impulses for control and coordination.",k:["Epithelial","Connective","Muscular","Nervous","One function each"]},
+ {id:"bi-4",subject:"Biology",topic:"Tissues",diff:"Hard",q:"Explain the role of xylem and phloem in transport in plants.",a:"Xylem conducts water and dissolved minerals from roots to leaves and other parts, moving upward. Phloem transports prepared food (sucrose) from leaves to other parts, in both directions. Together they form vascular tissue.",k:["Xylem: water and minerals upward","Phloem: food from leaves","Phloem moves both directions","Vascular tissue"]},
+ {id:"mr-1",subject:"Marathi",topic:"Grammar",diff:"Easy",q:"वाक्यप्रचार: 'आभाळ फाटणे' या वाक्यप्रचाराचा अर्थ सांगा.",a:"चहूबाजूंनी संकट येणे.",k:["चहूबाजूंनी संकट येणे"]},
+ {id:"mr-2",subject:"Marathi",topic:"Grammar",diff:"Medium",q:"काळ ओळखा: 'मी अभ्यास करत होतो.'",a:"अपूर्ण भूतकाळ.",k:["अपूर्ण भूतकाळ"]},
+ {id:"mr-3",subject:"Marathi",topic:"Vocabulary",diff:"Easy",q:"'सुंदर' ही कोणती जात आहे?",a:"विशेषण.",k:["विशेषण"]},
+ {id:"mr-4",subject:"Marathi",topic:"Grammar",diff:"Medium",q:"'नीलकंठ' या शब्दाचा समास कोणता?",a:"बहुव्रीही समास.",k:["बहुव्रीही समास"]},
+ {id:"ci-1",subject:"Civics",topic:"Democracy",diff:"Easy",q:"What is democracy? List two features of a democratic government.",a:"Democracy is a form of government where power rests with the people, who elect their representatives. Features: free and fair elections; rule of law and equality before law; protection of fundamental rights.",k:["Power rests with people","Elected representatives","Free and fair elections","Rule of law / equality"]},
+ {id:"hi-1",subject:"History",topic:"French Revolution",diff:"Medium",q:"List three causes of the French Revolution of 1789.",a:"Financial crisis due to wars and extravagance of the monarchy; unequal social structure with privileges for clergy and nobility (Estates system); influence of Enlightenment ideas of liberty, equality and fraternity; bad harvests and high bread prices.",k:["Financial crisis","Social inequality / Estates","Enlightenment ideas","Bread prices / bad harvests"]},
+ {id:"ge-1",subject:"Geography",topic:"India Physical",diff:"Medium",q:"Name the three major physical divisions of India and one feature of each.",a:"Himalayan Mountains: young fold mountains in the north. Northern Plains: alluvial plains formed by Indus, Ganga, Brahmaputra. Peninsular Plateau: old, stable block of ancient rocks; includes Deccan Plateau.",k:["Himalayas","Northern Plains","Peninsular Plateau","One feature each"]},
+];
+
+/* ---------- Storage keys ---------- */
+const LS = { xp:"sq_xp", streak:"sq_streak", last:"sq_lastday", stats:"sq_stats", key:"sq_gemini_key" };
+const state = {
+  mode:"practice", cur:null, queue:[], idx:0, timerOn:true, timerSec:0, timerIv:null,
+  limitSec:0, docs:[], db:null, gen:[], source:"bank"
+};
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toast._t); toast._t=setTimeout(()=>t.style.display="none",2200); }
+
+/* ---------- Gamification ---------- */
+const getN = (k,d=0)=> Number(localStorage.getItem(k)||d);
+function xpForLevel(l){ return 100 * l * l; }
+function levelFromXp(xp){ let l=1; while(xp >= xpForLevel(l)) l++; return l; }
+function renderHud(){
+  const xp=getN(LS.xp), lvl=levelFromXp(xp);
+  const base=xpForLevel(lvl-1), next=xpForLevel(lvl);
+  $("#hudLevel").textContent=lvl;
+  $("#hudXp").textContent=`${xp} / ${next}`;
+  $("#hudBar").style.width=Math.min(100,((xp-base)/(next-base))*100)+"%";
+  $("#hudStreak").textContent=getN(LS.streak)+"d";
+  const st=JSON.parse(localStorage.getItem(LS.stats)||"{}");
+  const total=Object.values(st).reduce((a,b)=>a+b.graded,0);
+  $("#hudCards").textContent=total;
+  $("#statsTxt").textContent=`Level ${lvl}, ${xp} XP, streak ${getN(LS.streak)} day(s), ${total} questions graded.`;
+}
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+function touchStreak(){
+  const today=todayStr(), last=localStorage.getItem(LS.last);
+  if(last===today) return;
+  const y=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  localStorage.setItem(LS.streak, last===y ? getN(LS.streak)+1 : 1);
+  localStorage.setItem(LS.last, today);
+}
+function awardXp(n){ localStorage.setItem(LS.xp, getN(LS.xp)+n); }
+function recordStat(subject, rating){
+  const st=JSON.parse(localStorage.getItem(LS.stats)||"{}");
+  st[subject]=st[subject]||{graded:0,good:0};
+  st[subject].graded++; if(rating>=2) st[subject].good++;
+  localStorage.setItem(LS.stats, JSON.stringify(st));
+}
+
+/* ---------- IndexedDB ---------- */
+function openDb(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open("studyQuestDB",1);
+    r.onupgradeneeded=()=>{ r.result.createObjectStore("docs",{keyPath:"id",autoIncrement:true}); };
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+}
+function dbTx(mode,fn){
+  return new Promise((res,rej)=>{
+    const tx=state.db.transaction("docs",mode); const st=tx.objectStore("docs");
+    const req=fn(st); tx.oncomplete=()=>res(req?req.result:undefined); tx.onerror=()=>rej(tx.error);
+  });
+}
+const saveDoc = d => dbTx("readwrite", s=>s.add(d));
+const deleteDoc = id => dbTx("readwrite", s=>s.delete(id));
+async function loadDocs(){ state.docs = (await dbTx("readonly", s=>s.getAll())) || []; renderDocs(); refreshScope(); }
+
+/* ---------- Text extraction ---------- */
+async function extractPdf(file){
+  if(!window.pdfjsLib) throw new Error("pdf.js failed to load (check network).");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  let out="";
+  for(let p=1;p<=pdf.numPages;p++){
+    const page=await pdf.getPage(p); const c=await page.getTextContent();
+    out+=c.items.map(i=>i.str).join(" ")+"\n";
+  }
+  return out.replace(/[ \t]+/g," ").trim();
+}
+const wc = t => (t.trim().match(/\S+/g)||[]).length;
+
+/* ---------- Session ---------- */
+function allQuestions(){
+  const docQs = state.docs.flatMap(d => (d.chunks||[]).map((c,i)=>({
+    id:`doc-${d.id}-${i}`, subject:d.subject, topic:d.title, diff:"Doc",
+    q:`From "${d.title}": recall the key ideas in this passage and explain them in your own words.`,
+    a:c, k:[], source:`doc:${d.title}`, isDoc:true })));
+  return [...BANK.map(b=>({...b,source:"bank"})), ...state.gen, ...docQs];
+}
+function buildQueue(){
+  const mode=state.mode, val=$("#scopeSel").value;
+  let pool=allQuestions();
+  if(mode==="practice"){
+    if(val.startsWith("doc:")){ const id=Number(val.slice(4)); pool=pool.filter(q=>q.isDoc && q.id.startsWith(`doc-${id}-`)); }
+    else pool=pool.filter(q=>q.subject===val.slice(8));
+  } else if(mode==="test"){
+    pool=pool.filter(q=>q.subject===val.replace("subj:",""));
+  }
+  if(!pool.length) return [];
+  return mode==="exam" ? shuffle(pool).slice(0,10) : shuffle(pool);
+}
+const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+
+function refreshScope(){
+  const sel=$("#scopeSel"); const cur=sel.value;
+  const subs=[...new Set(allQuestions().map(q=>q.subject))];
+  if(state.mode==="practice"){
+    const opts=[`<optgroup label="Subjects">`, ...subs.map(s=>`<option value="subj:${s}">${s}</option>`), `</optgroup>`];
+    if(state.docs.length) opts.push(`<optgroup label="Documents">`, ...state.docs.map(d=>`<option value="doc:${d.id}">${esc(d.title)}</option>`), `</optgroup>`);
+    sel.innerHTML=opts.join("");
+  } else if(state.mode==="test"){
+    sel.innerHTML=subs.map(s=>`<option value="subj:${s}">${s}</option>`).join("");
+  } else {
+    sel.innerHTML=`<option value="all">All saved docs and subjects</option>`;
+  }
+  if([...sel.options].some(o=>o.value===cur)) sel.value=cur;
+  $("#timerWrap").classList.toggle("hidden", state.mode!=="test");
+  $("#scopeWrap").classList.toggle("hidden", state.mode==="exam");
+  $("#genBtn").classList.toggle("hidden", !localStorage.getItem(LS.key));
+  $("#modeDesc").textContent=MODES[state.mode];
+}
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function startSession(){
+  // Exam: scope is all documents and subjects
+  let q = buildQueue();
+  if(!q.length){ toast("No questions for this scope."); return; }
+  state.queue=q; state.idx=0;
+  state.limitSec = (state.mode==="test" && $("#timedSel").value==="timed") ? 300 : 0;
+  $("#sessionCard").classList.remove("hidden");
+  showQuestion(); touchStreak(); renderHud();
+}
+function showQuestion(){
+  stopTimer();
+  const q=state.queue[state.idx];
+  if(!q){ $("#questionArea").innerHTML=`<p>Session complete. Great work.</p>`; $("#evalArea").classList.add("hidden"); return; }
+  state.cur=q;
+  $("#progressTxt").textContent=`${state.mode.toUpperCase()} · ${state.idx+1} / ${state.queue.length}`;
+  $("#qSubject").textContent=q.subject; $("#qSource").textContent=q.topic||"";
+  $("#qDiff").textContent=q.diff||"";
+  $("#qText").textContent=q.q;
+  $("#answerBox").value=""; $("#answerBox").disabled=false;
+  $("#evalArea").classList.add("hidden"); $("#gradeBtn").disabled=false; $("#skipBtn").disabled=false;
+  state.timerSec=0; state.timerOn = true; $("#timerToggle").textContent="Pause timer";
+  startTimer();
+}
+function startTimer(){
+  stopTimer();
+  state.timerIv=setInterval(()=>{
+    if(!state.timerOn) return;
+    state.timerSec++;
+    if(state.limitSec && state.timerSec>=state.limitSec){ stopTimer(); toast("Time up. Grade your answer."); }
+    renderTimer();
+  },1000);
+  renderTimer();
+}
+function stopTimer(){ clearInterval(state.timerIv); state.timerIv=null; }
+function renderTimer(){
+  const s=state.timerSec, rem=state.limitSec? Math.max(0,state.limitSec-s): s;
+  const m=String(Math.floor(rem/60)).padStart(2,"0"), ss=String(rem%60).padStart(2,"0");
+  $("#timerDisplay").textContent=`${m}:${ss}`+(state.limitSec?" left":"");
+}
+
+function grade(){
+  const q=state.cur; if(!q) return;
+  $("#modelAnswer").textContent=q.a;
+  const kp=$("#keyPoints");
+  kp.innerHTML = (q.k&&q.k.length?q.k:["Core idea covered","Key term used","Explanation or derivation complete"])
+    .map((k,i)=>`<label><input type="checkbox" data-kp="${i}"> ${esc(k)}</label>`).join("");
+  $("#evalArea").classList.remove("hidden");
+  $("#answerBox").disabled=true; $("#gradeBtn").disabled=true; $("#skipBtn").disabled=true;
+  stopTimer();
+  $("#xpPreview").textContent="Tick the key points you covered, then rate yourself. Ratings award XP: Fail 5, Hard 10, Good 20, Easy 30, plus up to 20 bonus for checklist coverage.";
+  kp.onchange=updatePreview; updatePreview();
+}
+function updatePreview(){
+  const total=$$("#keyPoints input").length, got=$$("#keyPoints input:checked").length;
+  const bonus= total? Math.round(20*got/total):0;
+  $("#xpPreview").textContent=`Checklist coverage ${got}/${total}: bonus ${bonus} XP. Now rate yourself.`;
+}
+function rate(r){
+  const q=state.cur; if(!q) return;
+  const total=$$("#keyPoints input").length, got=$$("#keyPoints input:checked").length;
+  const base=[5,10,20,30][r], bonus= total? Math.round(20*got/total):0;
+  const xp=base+bonus;
+  awardXp(xp); touchStreak(); recordStat(q.subject, r);
+  toast(`+${xp} XP (${["Fail","Hard","Good","Easy"][r]})`);
+  state.idx++; renderHud();
+  showQuestion();
+}
+
+/* ---------- Gemini question generation ---------- */
+async function generateFromGemini(){
+  const key=localStorage.getItem(LS.key); if(!key){ toast("Add a Gemini key in Settings."); return; }
+  const src=state.docs.find(d=>d.chunks&&d.chunks.length);
+  if(!src){ toast("Upload a document first."); return; }
+  const chunk=src.chunks[Math.floor(Math.random()*src.chunks.length)];
+  toast("Generating questions...");
+  try{
+    const body={contents:[{parts:[{text:`Create 3 active recall questions with model answers and key points from this study text. Respond ONLY as JSON array of objects with keys q, a, k (array of strings).\n\nTEXT:\n${chunk}`}]}],
+      generationConfig:{responseMimeType:"application/json"}};
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(key)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const j=await r.json();
+    const arr=JSON.parse(j.candidates[0].content.parts[0].text);
+    state.gen.push(...arr.map((x,i)=>({id:`gen-${Date.now()}-${i}`,subject:src.subject,topic:src.title,diff:"AI",q:x.q,a:x.a,k:x.k||[],source:"gemini"})));
+    toast(`Added ${arr.length} AI questions.`);
+    refreshScope();
+  }catch(e){ toast("Generation failed: "+e.message); }
+}
+
+/* ---------- Render Library ---------- */
+function renderDocs(){
+  const ul=$("#docList"); $("#emptyDocs").classList.toggle("hidden", state.docs.length>0);
+  ul.innerHTML=state.docs.map(d=>`<li><div><b>${esc(d.title)}</b><div class="meta"><span class="tag">${esc(d.subject)}</span>${d.wordCount} words · ${(d.chunks||[]).length} chunks</div></div><button data-del="${d.id}">Delete</button></li>`).join("");
+}
+
+/* ---------- Events ---------- */
+function init(){
+  // Fill subject select
+  $("#docSubject").innerHTML=SUBJECTS.map(s=>`<option>${s}</option>`).join("");
+  $$("nav button").forEach(b=>b.onclick=()=>{
+    $$("nav button").forEach(x=>x.classList.toggle("active",x===b));
+    ["study","library","settings"].forEach(t=>$("#tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
+  });
+  $$("#modeChips button").forEach(b=>b.onclick=()=>{
+    state.mode=b.dataset.mode; $$("#modeChips button").forEach(x=>x.classList.toggle("active",x===b));
+    refreshScope();
+  });
+  $("#startBtn").onclick=startSession;
+  $("#timedSel").onchange=()=>{ if(state.queue.length) toast("Timer applies from next question."); };
+  $("#timerToggle").onclick=()=>{ state.timerOn=!state.timerOn; $("#timerToggle").textContent=state.timerOn?"Pause timer":"Resume timer"; };
+  $("#gradeBtn").onclick=grade;
+  $("#skipBtn").onclick=()=>{ state.idx++; showQuestion(); };
+  $("#genBtn").onclick=generateFromGemini;
+  $$(".ratings button").forEach(b=>b.onclick=()=>rate(Number(b.dataset.rate)));
+
+  $("#saveDocBtn").onclick=async()=>{
+    const title=$("#docTitle").value.trim()||"Untitled";
+    let subject=$("#docSubject").value;
+    if(subject==="Custom") subject=$("#docCustom").value.trim()||"Custom";
+    let text=$("#docPaste").value.trim();
+    const f=$("#docFile").files[0];
+    $("#uploadStatus").textContent="Extracting...";
+    try{
+      if(f){
+        if(f.name.toLowerCase().endsWith(".pdf")) text=await extractPdf(f);
+        else text=(await f.text()).trim();
+      }
+      if(!text){ $("#uploadStatus").textContent="No text found."; return; }
+      const chunks=[]; const words=text.split(/\s+/); const size=400;
+      for(let i=0;i<words.length;i+=size) chunks.push(words.slice(i,i+size).join(" "));
+      await saveDoc({title,subject,wordCount:wc(text),text,chunks,createdAt:Date.now()});
+      $("#docTitle").value=""; $("#docPaste").value=""; $("#docFile").value="";
+      $("#uploadStatus").textContent="Saved."; toast("Document saved");
+      await loadDocs();
+    }catch(e){ $("#uploadStatus").textContent="Error: "+e.message; }
+  };
+  $("#docList").onclick=async e=>{
+    const id=e.target.dataset.del; if(!id) return;
+    if(!confirm("Delete this document?")) return;
+    await deleteDoc(Number(id)); loadDocs();
+  };
+  $("#saveKeyBtn").onclick=()=>{ localStorage.setItem(LS.key,$("#apiKey").value.trim()); refreshScope(); toast("Key saved locally"); };
+  $("#clearKeyBtn").onclick=()=>{ localStorage.removeItem(LS.key); $("#apiKey").value=""; refreshScope(); };
+  $("#resetBtn").onclick=()=>{ if(confirm("Reset all progress?")){ [LS.xp,LS.streak,LS.last,LS.stats].forEach(k=>localStorage.removeItem(k)); renderHud(); } };
+  $("#apiKey").value=localStorage.getItem(LS.key)||"";
+
+  openDb().then(db=>{ state.db=db; return loadDocs(); }).catch(()=>toast("IndexedDB unavailable"));
+  refreshScope(); renderHud();
+}
+init();
+})();
+</script>
+</body>
+</html>
