@@ -279,7 +279,7 @@ const MODES = {
   exam:"Exam: a mixed paper that pulls from every chapter in the subject."
 };
 const GEMINI_MODEL = "gemini-3.8-flash";
-const GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 const QS_PER_GENERATION = 8;
 
 /* ---------- Built-in CBSE Class 9 question bank ---------- */
@@ -449,7 +449,7 @@ async function callGemini(prompt){
     if(!r.ok){
       let msg=""; try{ msg=(await r.json()).error.message; }catch(e){}
       lastErr = new Error(`HTTP ${r.status}${msg?": "+msg:""}`);
-      if(r.status===404 || r.status===429) continue;
+      if(r.status===404 || r.status===429 || r.status>=500) continue;
       throw lastErr;
     }
     const j=await r.json();
