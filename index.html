@@ -11,58 +11,61 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
   :root{
-    --bg:#0E0F12; --panel:#16171C; --panel2:#1D1F26; --line:#2A2D36; --line2:#353945;
-    --text:#ECEBE6; --muted:#8C909A; --accent:#D8B46A; --good:#7FB88F; --mid:#D8B46A; --bad:#D9776A;
+    --bg:#0B0C0F; --panel:#121318; --panel2:#181A21; --line:#232630; --line2:#2F3340;
+    --text:#ECEBE6; --muted:#898E99; --accent:#D8B46A; --accent-soft:rgba(216,180,106,.10);
+    --good:#7FB88F; --mid:#D8B46A; --bad:#D9776A;
   }
   *{box-sizing:border-box;}
-  body{margin:0;background:var(--bg);color:var(--text);font-family:'Instrument Sans',system-ui,sans-serif;font-size:15px;line-height:1.55;}
-  .mono{font-family:'Spline Sans Mono',ui-monospace,monospace;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Instrument Sans',system-ui,sans-serif;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+  .mono{font-family:'Spline Sans Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;}
   .meta{color:var(--muted);font-size:13px;}
   .hidden{display:none !important;}
 
-  header{border-bottom:1px solid var(--line);padding:18px 24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;background:var(--panel);}
-  .brand small{display:block;font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;}
-  .brand h1{font-size:22px;margin:2px 0 0;font-weight:700;letter-spacing:-.01em;}
-  .hud{display:grid;grid-template-columns:repeat(4,minmax(96px,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;}
-  .hud > div{padding:8px 14px;border-right:1px solid var(--line);background:var(--panel2);}
+  header{border-bottom:1px solid var(--line);padding:20px 28px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;background:var(--panel);}
+  .brand small{display:block;font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;}
+  .brand h1{font-size:21px;margin:3px 0 0;font-weight:600;letter-spacing:-.02em;}
+  .hud{display:grid;grid-template-columns:repeat(4,minmax(92px,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);}
+  .hud > div{padding:9px 14px;border-right:1px solid var(--line);}
   .hud > div:last-child{border-right:none;}
   .hud .lbl{font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;}
-  .hud .val{font-size:18px;font-weight:600;margin-top:2px;}
+  .hud .val{font-size:17px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;}
   .hud .sub{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--muted);}
-  .bar{height:4px;background:var(--line);border-radius:2px;margin-top:5px;overflow:hidden;}
+  .bar{height:3px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden;}
   .bar span{display:block;height:100%;background:var(--accent);width:0;}
 
-  nav{display:flex;gap:4px;padding:10px 24px 0;border-bottom:1px solid var(--line);background:var(--panel);}
-  nav button{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);padding:10px 14px;font-size:14px;cursor:pointer;border-radius:0;font-family:inherit;}
+  nav{display:flex;gap:6px;padding:8px 28px 0;border-bottom:1px solid var(--line);background:var(--panel);}
+  nav button{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);padding:10px 14px;font-size:14px;font-weight:500;cursor:pointer;border-radius:0;font-family:inherit;}
   nav button.active{color:var(--text);border-bottom-color:var(--accent);}
 
-  main{padding:24px;max-width:1040px;margin:0 auto;}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px;}
-  .card-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px;}
-  .card-h h2{font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500;margin:0;}
+  main{padding:28px 24px 48px;max-width:980px;margin:0 auto;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;margin-bottom:20px;}
+  .card-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px;}
+  .card-h h2{font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:500;margin:0;}
 
-  button{font-family:inherit;font-size:13px;background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 13px;cursor:pointer;}
-  button.primary{background:var(--accent);color:#16130B;border-color:var(--accent);font-weight:600;}
-  button.ghost{background:transparent;}
-  button.danger{color:var(--bad);}
+  button{font-family:inherit;font-size:13px;font-weight:500;background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 14px;cursor:pointer;}
+  button.primary{background:var(--accent);color:#14110A;border-color:var(--accent);font-weight:600;}
+  button.ghost{background:transparent;border-color:var(--line);}
+  button.danger{color:var(--bad);border-color:rgba(217,119,106,.35);}
   button:disabled{opacity:.4;cursor:default;}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
   .chips{display:flex;flex-wrap:wrap;gap:6px;}
-  .chips button.active{border-color:var(--accent);color:var(--accent);}
+  .chips button.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
 
-  input,select,textarea{font-family:inherit;font-size:14px;background:var(--bg);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;width:100%;}
-  textarea{min-height:200px;resize:vertical;font-family:'Spline Sans Mono',monospace;font-size:13px;}
-  label.fl{font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 5px;}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  input,select,textarea{font-family:inherit;font-size:14px;background:var(--bg);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:9px 11px;width:100%;}
+  textarea{min-height:190px;resize:vertical;font-family:'Spline Sans Mono',monospace;font-size:13px;line-height:1.6;}
+  label.fl{font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
   .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;}
   .row > .grow{flex:1;min-width:160px;}
   .stack{display:flex;flex-direction:column;gap:12px;}
-  @media (max-width:700px){ .grid2{grid-template-columns:1fr;} .hud{grid-template-columns:repeat(2,1fr);} main{padding:16px;} }
+  @media (max-width:700px){ .grid2{grid-template-columns:1fr;} .hud{grid-template-columns:repeat(2,1fr);} header,nav{padding-left:16px;padding-right:16px;} main{padding:16px;} .card{padding:18px;} }
 
-  .badge{display:inline-block;font-family:'Spline Sans Mono',monospace;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);margin-right:6px;}
-  .badge.subj{border-color:var(--accent);color:var(--accent);}
+  .badge{display:inline-block;font-family:'Spline Sans Mono',monospace;font-size:11px;padding:2px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);margin-right:6px;}
+  .badge.subj{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
   .badge.easy{border-color:var(--good);color:var(--good);}
   .badge.medium{border-color:var(--mid);color:var(--mid);}
   .badge.hard{border-color:var(--bad);color:var(--bad);}
+  .status-pill{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--accent);margin-left:8px;}
 
   .dd{border:1px solid var(--line2);border-radius:8px;background:var(--bg);}
   .dd summary{padding:8px 10px;cursor:pointer;font-size:14px;list-style:none;}
@@ -163,7 +166,7 @@
 
   <section class="card hidden" id="sessionCard">
     <div class="card-h">
-      <div class="meta mono" id="progressTxt"></div>
+      <div><span class="meta mono" id="progressTxt"></span><span class="status-pill hidden" id="waveStatus"></span></div>
       <div class="row" style="gap:12px">
         <div class="timer" id="timerDisplay">00:00</div>
         <button id="timerToggle">Pause timer</button>
@@ -257,6 +260,19 @@
       <button class="ghost" id="clearKeyBtn">Clear</button>
     </div>
     <p class="meta" id="keyStatus" style="margin-top:10px"></p>
+    <div class="row" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+      <div style="min-width:220px">
+        <label class="fl" for="genCountSel">Questions per generation</label>
+        <select id="genCountSel">
+          <option value="6">6 questions (fastest)</option>
+          <option value="8" selected>8 questions (balanced)</option>
+          <option value="12">12 questions</option>
+          <option value="16">16 questions</option>
+          <option value="20">20 questions</option>
+        </select>
+      </div>
+      <p class="meta" style="margin:0;flex:1">Fast wave starts in ~2–3s with <span class="mono">gemini-3.5-flash-lite</span> while <span class="mono">gemini-3.8-flash</span> generates deeper questions in parallel.</p>
+    </div>
   </section>
   <section class="card">
     <div class="card-h"><h2>Progress</h2></div>
@@ -278,9 +294,10 @@ const MODES = {
   test:"Test: choose one or more chapters from a subject and answer them, timed or untimed.",
   exam:"Exam: a mixed paper that pulls from every chapter in the subject."
 };
-const GEMINI_MODEL = "gemini-3.8-flash";
+const GEMINI_FAST_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-const QS_PER_GENERATION = 8;
+const DEFAULT_QS_PER_GEN = 8;
+function getGenCount(){ return Math.max(3, Math.min(25, Number(localStorage.getItem("sq_gen_count")) || DEFAULT_QS_PER_GEN)); }
 
 /* ---------- Built-in CBSE Class 9 question bank ---------- */
 const BANK = [
@@ -425,7 +442,7 @@ async function extractPdf(file){
 }
 
 /* ---------- Gemini ---------- */
-async function callGemini(prompt){
+async function callGemini(prompt, models){
   const key=getKey(); if(!key) throw new Error("No Gemini key. Add one in Settings.");
   const body={
     contents:[{parts:[{text:prompt}]}],
@@ -442,7 +459,8 @@ async function callGemini(prompt){
     }
   };
   let lastErr;
-  for(const model of GEMINI_FALLBACK_MODELS){
+  const list = models || GEMINI_FALLBACK_MODELS;
+  for(const model of list){
     const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
       method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":key}, body:JSON.stringify(body)
     });
@@ -459,23 +477,23 @@ async function callGemini(prompt){
   throw lastErr || new Error("Gemini request failed.");
 }
 
-function buildPrompt(ch, text, count){
+function buildPrompt(ch, text, count, focus){
+  const focusLine = focus==="fast"
+    ? "Focus on crisp, high-yield recall: key terminology, precise definitions, units, names, chronology, and core facts."
+    : focus==="deep"
+    ? "Focus on deeper reasoning: cause and effect, analytical comparisons, numericals using given data, predictions, and applying principles to new situations."
+    : "Include a balanced mix of cause and effect, chronology, key terminology, and analytical/applied numericals.";
   return `You are a question setter for CBSE Class 9 and NSEJS (National Science Exam for Junior Students) style preparation.
 Subject: ${ch.subject}. Chapter: ${ch.name}.
 Write exactly ${count} high-yield ACTIVE RECALL questions using only the study material below.
-
-Question mix (roughly):
-- Cause and effect: why or how something happens, and what follows from what.
-- Chronology and turning points: sequence of events, stages of a process, what changed at each step.
-- Key terminology: precise definitions, units, names, classifications, or how two terms differ.
-- Analytical and applied: numericals using the given data, comparisons, predictions, or applying a principle to a new situation.
+${focusLine}
 
 Rules:
 - Each question must be specific and self-contained, naming the concept, event, or quantity it is about.
 - Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.
 - Stay strictly within the material. Do not invent facts or numbers.
-- "a" is the model answer: exam-style, 2 to 5 sentences. For numericals, show the key steps and the final value with units.
-- "k" is 3 to 5 short key points that a full-marks answer must contain.
+- "a" is the model answer: exam-style, 2 to 4 sentences. For numericals, show the key steps and the final value with units.
+- "k" is 3 to 4 short key points that a full-marks answer must contain.
 - "diff" is one of Easy, Medium, Hard. "topic" is the specific sub-topic in 2 to 5 words.
 - Write questions in English unless the material is in Marathi, in which case write in Marathi.
 
@@ -483,31 +501,61 @@ STUDY MATERIAL:
 ${text}`;
 }
 
-async function generateForChapter(ch, count){
-  const docs=docsOf(ch.id);
-  if(!docs.length) throw new Error(`"${ch.name}" has no documents yet.`);
-  const text=docs.map(d=>`### ${d.kind}: ${d.title}\n${d.text}`).join("\n\n").slice(0,30000);
-  if(!text.replace(/###[^\n]*\n/g,"").trim()) throw new Error(`"${ch.name}" has no readable text.`);
-  const arr=await callGemini(buildPrompt(ch,text,count));
-  if(!Array.isArray(arr)||!arr.length) throw new Error("The model returned no questions.");
+function mapGenItems(ch, arr, tag){
   const now=Date.now();
-  const items=arr.filter(x=>x&&x.q&&x.a).map((x,i)=>({
-    id:`g-${now}-${i}`, chapterId:ch.id, subject:ch.subject, topic:x.topic||ch.name,
+  return (Array.isArray(arr)?arr:[]).filter(x=>x&&x.q&&x.a).map((x,i)=>({
+    id:`g-${now}-${tag}-${i}`, chapterId:ch.id, subject:ch.subject, topic:x.topic||ch.name,
     diff:x.diff||"Medium", q:x.q, a:x.a, k:Array.isArray(x.k)?x.k:[], src:"gemini"
   }));
-  state.gen.push(...items); saveGen();
-  return items.length;
 }
 
-async function ensureQuestions(chapters){
-  if(!getKey()) return;
-  for(const ch of chapters){
-    if(qCountOf(ch.id)>0 || !docsOf(ch.id).length) continue;
-    $("#startStatus").textContent=`Generating questions for ${ch.name}...`;
-    try{ await generateForChapter(ch, QS_PER_GENERATION); }
-    catch(e){ toast(`${ch.name}: ${e.message}`); }
+async function generateForChapter(ch, count, onWave2){
+  const docs=docsOf(ch.id);
+  if(!docs.length) throw new Error(`"${ch.name}" has no documents yet.`);
+  const text=docs.map(d=>`### ${d.kind}: ${d.title}\n${d.text}`).join("\n\n").slice(0,22000);
+  if(!text.replace(/###[^\n]*\n/g,"").trim()) throw new Error(`"${ch.name}" has no readable text.`);
+  const fastCount = Math.min(3, count);
+  const deepCount = Math.max(0, count - fastCount);
+
+  // Fire Wave 1 (fast recall) and Wave 2 (smart analytical) in parallel
+  const wave1P = callGemini(buildPrompt(ch, text, fastCount, "fast"), [GEMINI_FAST_MODEL, ...GEMINI_FALLBACK_MODELS]);
+  const wave2P = deepCount > 0
+    ? callGemini(buildPrompt(ch, text, deepCount, "deep"), GEMINI_FALLBACK_MODELS)
+        .then(arr=>{
+          const items = mapGenItems(ch, arr, "w2");
+          if(items.length){ state.gen.push(...items); saveGen(); if(onWave2) onWave2(items); }
+          return items.length;
+        })
+        .catch(()=>0)
+    : Promise.resolve(0);
+
+  const arr1 = await wave1P;
+  const items1 = mapGenItems(ch, arr1, "w1");
+  if(!items1.length) throw new Error("The model returned no questions.");
+  state.gen.push(...items1); saveGen();
+  return { fastCount: items1.length, wave2P };
+}
+
+async function ensureQuestions(chapters, onWave2){
+  if(!getKey()) return [];
+  const needed = chapters.filter(ch=>qCountOf(ch.id)===0 && docsOf(ch.id).length>0);
+  if(!needed.length) return [];
+  $("#startStatus").textContent = needed.length===1
+    ? `Generating fast wave for ${needed[0].name}...`
+    : `Generating fast wave for ${needed.length} chapters in parallel...`;
+  const wave2Promises = [];
+  const CONCURRENCY = 3;
+  for(let i=0; i<needed.length; i+=CONCURRENCY){
+    const batch = needed.slice(i, i+CONCURRENCY);
+    await Promise.all(batch.map(async ch=>{
+      try{
+        const res = await generateForChapter(ch, getGenCount(), onWave2);
+        wave2Promises.push(res.wave2P);
+      }catch(e){ toast(`${ch.name}: ${e.message}`); }
+    }));
   }
   $("#startStatus").textContent="";
+  return wave2Promises;
 }
 
 /* ---------- Study: scope and session ---------- */
@@ -546,7 +594,19 @@ async function startSession(){
   const chs=scopeChapters();
   if(!chs.length){ toast("Select at least one chapter."); return; }
   const btn=$("#startBtn"); btn.disabled=true;
-  await ensureQuestions(chs);
+  const maxExam = state.mode==="exam" ? (Number($("#examCount").value)||10) : Infinity;
+  const sessionToken = Date.now();
+  state.sessionToken = sessionToken;
+  const onWave2 = (items)=>{
+    if(state.sessionToken!==sessionToken || !items.length) return;
+    const room = maxExam - state.queue.length;
+    if(room <= 0) return;
+    const add = shuffle(items).slice(0, room);
+    state.queue.push(...add);
+    if(state.cur) $("#progressTxt").textContent=`${state.mode.toUpperCase()} · ${state.idx+1} / ${state.queue.length}`;
+    renderLibrary();
+  };
+  const wave2Promises = await ensureQuestions(chs, onWave2);
   btn.disabled=false;
   const includeBank=$("#bankChk").checked;
   let pool=[];
@@ -555,10 +615,20 @@ async function startSession(){
   pool.push(...state.gen.filter(g=>ids.includes(g.chapterId)));
   if(!pool.length){ toast(getKey() ? "No questions could be generated for this selection." : "No questions yet. Add a Gemini key in Settings or enable the built-in bank."); return; }
   pool=shuffle(pool);
-  if(state.mode==="exam") pool=pool.slice(0, Number($("#examCount").value)||10);
+  if(state.mode==="exam") pool=pool.slice(0, maxExam);
   state.queue=pool; state.idx=0;
   state.limitSec = (state.mode==="test" && $("#timedSel").value==="timed") ? 300 : 0;
   $("#sessionCard").classList.remove("hidden");
+  const ws=$("#waveStatus");
+  if(wave2Promises.length){
+    ws.textContent="· loading deeper Qs…";
+    ws.classList.remove("hidden");
+    Promise.all(wave2Promises).then(()=>{
+      if(state.sessionToken===sessionToken) ws.classList.add("hidden");
+    });
+  } else {
+    ws.classList.add("hidden");
+  }
   showQuestion(); touchStreak(); renderHud();
   $("#sessionCard").scrollIntoView({behavior:"smooth", block:"start"});
 }
@@ -701,6 +771,13 @@ async function saveUpload(){
     toast(`Saved to ${chapter.name}`);
     await reloadAll();
     $("#upChapter").value=String(chapter.id); refreshUpChapters();
+    if(getKey() && qCountOf(chapter.id)===0){
+      status.textContent="Saved · pre-generating questions in background...";
+      generateForChapter(chapter, getGenCount(), ()=>renderAll())
+        .then(res=>{ renderAll(); return res.wave2P; })
+        .then(()=>{ renderAll(); status.textContent="Saved · questions ready."; })
+        .catch(()=>{ status.textContent="Saved."; });
+    }
   }catch(e){ status.textContent="Error: "+e.message; }
 }
 async function libraryAction(e){
@@ -719,8 +796,13 @@ async function libraryAction(e){
     const ch=state.chapters.find(c=>c.id===id); if(!ch) return;
     if(!getKey()){ toast("Add a Gemini key in Settings first."); return; }
     b.disabled=true;
-    try{ const n=await generateForChapter(ch, QS_PER_GENERATION); toast(`Added ${n} questions to ${ch.name}`); }
-    catch(err){ toast("Generation failed: "+err.message); }
+    try{
+      const res=await generateForChapter(ch, getGenCount(), ()=>renderAll());
+      toast(`Added ${res.fastCount} fast questions to ${ch.name} (deeper Qs loading...)`);
+      renderAll();
+      const extra=await res.wave2P;
+      if(extra) toast(`Added ${extra} deeper questions to ${ch.name}`);
+    }catch(err){ toast("Generation failed: "+err.message); }
     b.disabled=false; renderAll();
     return;
   }
@@ -782,6 +864,8 @@ function init(){
   $("#clearKeyBtn").onclick=()=>{ localStorage.removeItem(LS.key); $("#apiKey").value=""; $("#keyStatus").textContent="Key cleared."; renderAll(); };
   $("#resetBtn").onclick=()=>{ if(confirm("Reset XP, streak and history?")){ [LS.xp,LS.streak,LS.last,LS.stats].forEach(k=>localStorage.removeItem(k)); renderHud(); } };
   $("#apiKey").value=localStorage.getItem(LS.key)||"";
+  $("#genCountSel").value=String(getGenCount());
+  $("#genCountSel").onchange=()=>{ localStorage.setItem("sq_gen_count", $("#genCountSel").value); toast(`Will generate ${$("#genCountSel").value} questions per chapter.`); };
   $("#keyStatus").textContent = getKey() ? "A key is saved in this browser." : "No key saved. Built-in bank only.";
 
   renderHud(); renderScope(); renderUploadForm();
