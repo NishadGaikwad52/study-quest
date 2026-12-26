@@ -1,0 +1,1 @@
+ses displacement of an object in the direction of the force. W = F × s × cos θ, where θ is the angle between force and d
