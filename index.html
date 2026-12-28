@@ -466,7 +466,7 @@ async function callGemini(prompt, models, timeoutMs=20000){
     contents:[{parts:[{text:prompt}]}],
     generationConfig:{
       responseMimeType:"application/json",
-      temperature:0.6,
+      temperature:0.75,
       responseSchema:{
         type:"ARRAY",
         items:{type:"OBJECT",properties:{
@@ -576,6 +576,7 @@ ${focusLine}
 Rules:
 - Each question must be specific and self-contained, naming the concept, event, or quantity it is about.
 - Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.${subjectGuard}
+- VARIETY RULE: Do NOT follow the same question template or phrasing twice in a row. Mix formats across the set (e.g., direct calculation/problem, "spot & fix the error", compare/contrast, "predict what happens if...", derivation/proof, applied real-world scenario). Spread questions across different sub-topics and across Easy, Medium, and Hard difficulties.
 - Stay strictly within the material. Do not invent facts or numbers.
 - "a" is the model answer: exam-style, 2 to 4 sentences. For math and numericals, show the key steps and the final value with units.
 - "k" is 3 to 4 short key points or steps that a full-marks answer must contain.
