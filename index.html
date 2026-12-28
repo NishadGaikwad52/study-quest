@@ -523,7 +523,7 @@ function buildPrompt(ch, text, count, focus){
       : focus==="deep"
       ? "Focus on multi-step math problems: proofs, word problems, equations, geometric reasoning, and challenging applied numericals."
       : "Focus strictly on math problems to solve: calculations, proofs, simplifications, theorem applications, and word problems.";
-    subjectGuard = `\n- STRICT MATH RULE: NEVER ask about mathematical history, biographies of mathematicians, historical dates, or textbook intro trivia. Every question MUST be a real math problem, calculation, derivation, or theorem application to solve.`;
+    subjectGuard = `\n- STRICT MATH RULE: NEVER ask about mathematical history, mathematicians' names, historical books/treatises, years (CE/BCE), or textbook intro/history boxes — IGNORE those sections completely. Every question MUST be a real math problem to solve (calculate, find, simplify, prove, interpret a concrete dataset). You SHOULD invent clean, realistic numerical datasets and values to practice the formulas and methods taught in the material.`;
   } else if(isPhysChem){
     focusLine = focus==="fast"
       ? "Focus on core laws, formulas, SI units, balanced reactions/equations, and short direct numericals."
@@ -577,7 +577,7 @@ Rules:
 - Each question must be specific and self-contained, naming the concept, event, or quantity it is about.
 - Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.${subjectGuard}
 - VARIETY RULE: Do NOT follow the same question template or phrasing twice in a row. Mix formats across the set (e.g., direct calculation/problem, "spot & fix the error", compare/contrast, "predict what happens if...", derivation/proof, applied real-world scenario). Spread questions across different sub-topics and across Easy, Medium, and Hard difficulties.
-- Stay strictly within the material. Do not invent facts or numbers.
+- ${isMath || isPhysChem ? "Use only the concepts, formulas, and methods from the material (you may create clean numerical values/datasets for practice problems)." : "Stay strictly within the material. Do not invent facts or numbers."}
 - "a" is the model answer: exam-style, 2 to 4 sentences. For math and numericals, show the key steps and the final value with units.
 - "k" is 3 to 4 short key points or steps that a full-marks answer must contain.
 - "diff" is one of Easy, Medium, Hard. "topic" is the specific sub-topic in 2 to 5 words.
@@ -589,10 +589,14 @@ ${text}`;
 
 function mapGenItems(ch, arr, tag){
   const now=Date.now();
-  return (Array.isArray(arr)?arr:[]).filter(x=>x&&x.q&&x.a).map((x,i)=>({
-    id:`g-${now}-${tag}-${i}`, chapterId:ch.id, subject:ch.subject, topic:x.topic||ch.name,
-    diff:x.diff||"Medium", q:x.q, a:x.a, k:Array.isArray(x.k)?x.k:[], src:"gemini"
-  }));
+  const isStem = /^(math|physics|chemistry|science|bio)/i.test((ch.subject||"").trim());
+  const histRe = /\b(history|who wrote|who invented|who discovered|bce|ce\b|century|born in|treatise)\b/i;
+  return (Array.isArray(arr)?arr:[])
+    .filter(x=>x&&x.q&&x.a && (!isStem || (!histRe.test(x.q) && !histRe.test(x.topic||""))))
+    .map((x,i)=>({
+      id:`g-${now}-${tag}-${i}`, chapterId:ch.id, subject:ch.subject, topic:x.topic||ch.name,
+      diff:x.diff||"Medium", q:x.q, a:x.a, k:Array.isArray(x.k)?x.k:[], src:"gemini"
+    }));
 }
 
 async function generateForChapter(ch, count, onWave2){
