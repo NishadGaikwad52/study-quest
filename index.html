@@ -901,7 +901,8 @@ function renderLibrary(){
           <div class="chapter-head">
             <div><b>${esc(ch.name)}</b><div class="meta">${docs.length} document(s) · ${qCountOf(ch.id)} questions</div></div>
             <div class="btn-row">
-              <button data-act="gen" data-id="${ch.id}">Generate questions</button>
+              <button data-act="gen" data-id="${ch.id}">+ More Qs</button>
+              <button data-act="regen" data-id="${ch.id}">Regenerate</button>
               <button data-act="adddoc" data-id="${ch.id}">Add document</button>
               <button class="danger" data-act="delch" data-id="${ch.id}">Delete chapter</button>
             </div>
@@ -984,10 +985,13 @@ async function libraryAction(e){
     $("#docFile").scrollIntoView({behavior:"smooth", block:"center"});
     return;
   }
-  if(b.dataset.act==="gen"){
+  if(b.dataset.act==="gen" || b.dataset.act==="regen"){
     const ch=state.chapters.find(c=>c.id===id); if(!ch) return;
     if(!getKey()){ toast("Add a Gemini key in Settings first."); return; }
     b.disabled=true;
+    if(b.dataset.act==="regen"){
+      state.gen = state.gen.filter(g=>g.chapterId!==id); saveGen(); renderAll();
+    }
     try{
       const res=await generateForChapter(ch, getGenCount(), ()=>renderAll());
       toast(`Added ${res.fastCount} fast questions to ${ch.name} (deeper Qs loading...)`);
