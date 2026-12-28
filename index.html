@@ -508,21 +508,66 @@ async function callGemini(prompt, models, timeoutMs=20000){
 }
 
 function buildPrompt(ch, text, count, focus){
-  const isMath = /^math/i.test(ch.subject||"");
-  const focusLine = isMath
-    ? (focus==="fast"
-        ? "Focus on direct math problems: calculations, algebraic simplifications, quick formula/theorem applications, and short numericals to solve."
-        : focus==="deep"
-        ? "Focus on multi-step math problems: proofs, word problems, equations, geometric reasoning, and challenging applied numericals."
-        : "Focus strictly on math problems to solve: calculations, proofs, simplifications, theorem applications, and word problems.")
-    : (focus==="fast"
-        ? "Focus on crisp, high-yield recall: key terminology, precise definitions, formulas, units, and core concepts."
-        : focus==="deep"
-        ? "Focus on deeper reasoning: cause and effect, analytical comparisons, numericals using given data, predictions, and applying principles to new situations."
-        : "Include a balanced mix of cause and effect, key terminology, and analytical/applied numericals.");
-  const mathGuard = isMath
-    ? `\n- STRICT MATH RULE: NEVER ask about mathematical history, biographies of mathematicians, historical dates, or textbook intro trivia. Every single question MUST be a real math problem, calculation, derivation, or theorem application to solve.`
-    : `\n- Do NOT ask trivial biographical/historical dates of scientists unless the subject is History.`;
+  const subj = (ch.subject||"").trim();
+  const isMath = /^math/i.test(subj);
+  const isPhysChem = /^(physics|chemistry|science)/i.test(subj);
+  const isBio = /^bio/i.test(subj);
+  const isGeo = /^geo/i.test(subj);
+  const isHistCiv = /^(history|civics|pol)/i.test(subj);
+  const isLang = /^(marathi|hindi|english|sanskrit)/i.test(subj);
+
+  let focusLine, subjectGuard;
+  if(isMath){
+    focusLine = focus==="fast"
+      ? "Focus on direct math problems: calculations, algebraic simplifications, quick formula/theorem applications, and short numericals to solve."
+      : focus==="deep"
+      ? "Focus on multi-step math problems: proofs, word problems, equations, geometric reasoning, and challenging applied numericals."
+      : "Focus strictly on math problems to solve: calculations, proofs, simplifications, theorem applications, and word problems.";
+    subjectGuard = `\n- STRICT MATH RULE: NEVER ask about mathematical history, biographies of mathematicians, historical dates, or textbook intro trivia. Every question MUST be a real math problem, calculation, derivation, or theorem application to solve.`;
+  } else if(isPhysChem){
+    focusLine = focus==="fast"
+      ? "Focus on core laws, formulas, SI units, balanced reactions/equations, and short direct numericals."
+      : focus==="deep"
+      ? "Focus on multi-step numericals, derivations, experimental reasoning, comparisons, and applying laws/principles to new scenarios."
+      : "Focus on laws, derivations, balanced equations, numericals, and conceptual applications.";
+    subjectGuard = `\n- STRICT SCIENCE RULE: NEVER ask about scientist biographies, discovery years, historical anecdotes, or textbook intro trivia. Focus strictly on scientific concepts, laws, equations, derivations, and numericals.`;
+  } else if(isBio){
+    focusLine = focus==="fast"
+      ? "Focus on key biological terms, structures and their functions, classifications, and concise mechanisms."
+      : focus==="deep"
+      ? "Focus on physiological/cellular processes, cause-and-effect in living systems, comparisons between structures/processes, and applied reasoning."
+      : "Focus on biological structures, functions, processes, classifications, and cause-and-effect.";
+    subjectGuard = `\n- STRICT BIOLOGY RULE: NEVER ask about scientist biographies, discovery dates, or textbook intro trivia. Focus strictly on biological mechanisms, structures, functions, and processes.`;
+  } else if(isGeo){
+    focusLine = focus==="fast"
+      ? "Focus on key geographical terms, features, classifications, and core physical/human factors."
+      : focus==="deep"
+      ? "Focus on cause-and-effect of climate/landform/resource processes, regional comparisons, and human-environment interactions."
+      : "Focus on geographical processes, patterns, comparisons, and cause-and-effect.";
+    subjectGuard = `\n- STRICT GEOGRAPHY RULE: Skip textbook intro fluff and trivial anecdotes. Focus on processes, mechanisms, features, and spatial/environmental reasoning.`;
+  } else if(isHistCiv){
+    focusLine = focus==="fast"
+      ? "Focus on key events, terms, institutions, policies, and turning points."
+      : focus==="deep"
+      ? "Focus on cause and effect, chronology of turning points, consequences of policies/movements, and analytical comparisons."
+      : "Focus on cause and effect, chronology, institutions, and key turning points.";
+    subjectGuard = `\n- Focus on exam-relevant historical/civic analysis rather than obscure trivia.`;
+  } else if(isLang){
+    focusLine = focus==="fast"
+      ? "Focus on grammar rules, vocabulary, idioms/phrases, and concise comprehension."
+      : focus==="deep"
+      ? "Focus on applied grammar transformations, literary analysis, themes, and structured written responses."
+      : "Focus on grammar, vocabulary, comprehension, and literary analysis.";
+    subjectGuard = `\n- Skip author biography trivia unless central to the exam syllabus; focus on language, grammar, and text comprehension.`;
+  } else {
+    focusLine = focus==="fast"
+      ? "Focus on crisp, high-yield recall: key terminology, precise definitions, and core concepts."
+      : focus==="deep"
+      ? "Focus on deeper reasoning: cause and effect, analytical comparisons, problem solving, and applying principles to new situations."
+      : "Include a balanced mix of core concepts, terminology, and applied reasoning.";
+    subjectGuard = `\n- Do NOT ask trivial biographical/historical dates or textbook intro fluff.`;
+  }
+
   return `You are a question setter for CBSE Class 9 and NSEJS (National Science Exam for Junior Students) style preparation.
 Subject: ${ch.subject}. Chapter: ${ch.name}.
 Write exactly ${count} high-yield ACTIVE RECALL questions using only the study material below.
@@ -530,7 +575,7 @@ ${focusLine}
 
 Rules:
 - Each question must be specific and self-contained, naming the concept, event, or quantity it is about.
-- Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.${mathGuard}
+- Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.${subjectGuard}
 - Stay strictly within the material. Do not invent facts or numbers.
 - "a" is the model answer: exam-style, 2 to 4 sentences. For math and numericals, show the key steps and the final value with units.
 - "k" is 3 to 4 short key points or steps that a full-marks answer must contain.
