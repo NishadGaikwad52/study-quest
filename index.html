@@ -508,11 +508,21 @@ async function callGemini(prompt, models, timeoutMs=20000){
 }
 
 function buildPrompt(ch, text, count, focus){
-  const focusLine = focus==="fast"
-    ? "Focus on crisp, high-yield recall: key terminology, precise definitions, units, names, chronology, and core facts."
-    : focus==="deep"
-    ? "Focus on deeper reasoning: cause and effect, analytical comparisons, numericals using given data, predictions, and applying principles to new situations."
-    : "Include a balanced mix of cause and effect, chronology, key terminology, and analytical/applied numericals.";
+  const isMath = /^math/i.test(ch.subject||"");
+  const focusLine = isMath
+    ? (focus==="fast"
+        ? "Focus on direct math problems: calculations, algebraic simplifications, quick formula/theorem applications, and short numericals to solve."
+        : focus==="deep"
+        ? "Focus on multi-step math problems: proofs, word problems, equations, geometric reasoning, and challenging applied numericals."
+        : "Focus strictly on math problems to solve: calculations, proofs, simplifications, theorem applications, and word problems.")
+    : (focus==="fast"
+        ? "Focus on crisp, high-yield recall: key terminology, precise definitions, formulas, units, and core concepts."
+        : focus==="deep"
+        ? "Focus on deeper reasoning: cause and effect, analytical comparisons, numericals using given data, predictions, and applying principles to new situations."
+        : "Include a balanced mix of cause and effect, key terminology, and analytical/applied numericals.");
+  const mathGuard = isMath
+    ? `\n- STRICT MATH RULE: NEVER ask about mathematical history, biographies of mathematicians, historical dates, or textbook intro trivia. Every single question MUST be a real math problem, calculation, derivation, or theorem application to solve.`
+    : `\n- Do NOT ask trivial biographical/historical dates of scientists unless the subject is History.`;
   return `You are a question setter for CBSE Class 9 and NSEJS (National Science Exam for Junior Students) style preparation.
 Subject: ${ch.subject}. Chapter: ${ch.name}.
 Write exactly ${count} high-yield ACTIVE RECALL questions using only the study material below.
@@ -520,10 +530,10 @@ ${focusLine}
 
 Rules:
 - Each question must be specific and self-contained, naming the concept, event, or quantity it is about.
-- Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.
+- Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.${mathGuard}
 - Stay strictly within the material. Do not invent facts or numbers.
-- "a" is the model answer: exam-style, 2 to 4 sentences. For numericals, show the key steps and the final value with units.
-- "k" is 3 to 4 short key points that a full-marks answer must contain.
+- "a" is the model answer: exam-style, 2 to 4 sentences. For math and numericals, show the key steps and the final value with units.
+- "k" is 3 to 4 short key points or steps that a full-marks answer must contain.
 - "diff" is one of Easy, Medium, Hard. "topic" is the specific sub-topic in 2 to 5 words.
 - Write questions in English unless the material is in Marathi, in which case write in Marathi.
 
