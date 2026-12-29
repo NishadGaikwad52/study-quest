@@ -280,6 +280,13 @@
     <p class="meta" id="keyStatus" style="margin-top:10px"></p>
     <div class="row" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
       <div style="min-width:220px">
+        <label class="fl" for="modelModeSel">Model mode</label>
+        <select id="modelModeSel">
+          <option value="lite" selected>High Quota — 3.5 Flash Lite (500/day, 15/min)</option>
+          <option value="smart">Max Smart — 3.8 Flash (20/day, auto-fallback)</option>
+        </select>
+      </div>
+      <div style="min-width:200px">
         <label class="fl" for="genCountSel">Questions per generation</label>
         <select id="genCountSel">
           <option value="6">6 questions (fastest)</option>
@@ -289,7 +296,7 @@
           <option value="20">20 questions</option>
         </select>
       </div>
-      <p class="meta" style="margin:0;flex:1">Fast wave starts in ~2–3s with <span class="mono">gemini-3.5-flash-lite</span> while <span class="mono">gemini-3.8-flash</span> generates deeper questions in parallel.</p>
+      <p class="meta" style="margin:0;flex:1">Uses 1 request per chapter with automatic RPM pacing so you stay under free-tier limits.</p>
     </div>
   </section>
   <section class="card">
@@ -313,9 +320,19 @@ const MODES = {
   exam:"Exam: a mixed paper that pulls from every chapter in the subject."
 };
 const GEMINI_FAST_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const GEMINI_SMART_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const GEMINI_LITE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"];
 const DEFAULT_QS_PER_GEN = 8;
 function getGenCount(){ return Math.max(3, Math.min(25, Number(localStorage.getItem("sq_gen_count")) || DEFAULT_QS_PER_GEN)); }
+function getModelMode(){ return localStorage.getItem("sq_model_mode") || "lite"; }
+function getActiveModels(){ return getModelMode()==="smart" ? GEMINI_SMART_MODELS : GEMINI_LITE_MODELS; }
+let _lastApiAt = 0;
+async function paceApi(){
+  const minGap = getModelMode()==="smart" ? 13000 : 4500;
+  const wait = (_lastApiAt + minGap) - Date.now();
+  if(wait > 0) await new Promise(r=>setTimeout(r, wait));
+  _lastApiAt = Date.now();
+}
 
 /* ---------- Built-in CBSE Class 9 question bank ---------- */
 const BANK = [
@@ -477,8 +494,9 @@ async function callGemini(prompt, models, timeoutMs=20000){
     }
   };
   let lastErr;
-  const list = models || GEMINI_FALLBACK_MODELS;
+  const list = models || getActiveModels();
   for(const model of list){
+    await paceApi();
     const ac = new AbortController();
     const t = setTimeout(()=>ac.abort(), timeoutMs);
     let r;
@@ -599,53 +617,32 @@ function mapGenItems(ch, arr, tag){
     }));
 }
 
-async function generateForChapter(ch, count, onWave2){
+async function generateForChapter(ch, count){
   const docs=docsOf(ch.id);
   if(!docs.length) throw new Error(`"${ch.name}" has no documents yet.`);
   const text=docs.map(d=>`### ${d.kind}: ${d.title}\n${d.text}`).join("\n\n").slice(0,22000);
   if(!text.replace(/###[^\n]*\n/g,"").trim()) throw new Error(`"${ch.name}" has no readable text.`);
-  const fastCount = Math.min(3, count);
-  const deepCount = Math.max(0, count - fastCount);
-
-  // Fire Wave 1 (fast recall) and Wave 2 (smart analytical) in parallel
-  const wave1P = callGemini(buildPrompt(ch, text, fastCount, "fast"), [GEMINI_FAST_MODEL, ...GEMINI_FALLBACK_MODELS]);
-  const wave2P = deepCount > 0
-    ? callGemini(buildPrompt(ch, text, deepCount, "deep"), GEMINI_FALLBACK_MODELS)
-        .then(arr=>{
-          const items = mapGenItems(ch, arr, "w2");
-          if(items.length){ state.gen.push(...items); saveGen(); if(onWave2) onWave2(items); }
-          return items.length;
-        })
-        .catch(()=>0)
-    : Promise.resolve(0);
-
-  const arr1 = await wave1P;
-  const items1 = mapGenItems(ch, arr1, "w1");
-  if(!items1.length) throw new Error("The model returned no questions.");
-  state.gen.push(...items1); saveGen();
-  return { fastCount: items1.length, wave2P };
+  const arr = await callGemini(buildPrompt(ch, text, count, "all"), getActiveModels(), 25000);
+  const items = mapGenItems(ch, arr, "g");
+  if(!items.length) throw new Error("The model returned no questions.");
+  state.gen.push(...items); saveGen();
+  return { fastCount: items.length, wave2P: Promise.resolve(0) };
 }
 
-async function ensureQuestions(chapters, onWave2){
+async function ensureQuestions(chapters){
   if(!getKey()) return [];
   const needed = chapters.filter(ch=>qCountOf(ch.id)===0 && docsOf(ch.id).length>0);
   if(!needed.length) return [];
-  $("#startStatus").textContent = needed.length===1
-    ? `Generating fast wave for ${needed[0].name}...`
-    : `Generating fast wave for ${needed.length} chapters in parallel...`;
-  const wave2Promises = [];
-  const CONCURRENCY = 3;
-  for(let i=0; i<needed.length; i+=CONCURRENCY){
-    const batch = needed.slice(i, i+CONCURRENCY);
-    await Promise.all(batch.map(async ch=>{
-      try{
-        const res = await generateForChapter(ch, getGenCount(), onWave2);
-        wave2Promises.push(res.wave2P);
-      }catch(e){ toast(`${ch.name}: ${e.message}`); }
-    }));
+  for(let i=0; i<needed.length; i++){
+    const ch = needed[i];
+    $("#startStatus").textContent = needed.length===1
+      ? `Generating questions for ${ch.name}...`
+      : `Generating (${i+1}/${needed.length}): ${ch.name}...`;
+    try{ await generateForChapter(ch, getGenCount()); }
+    catch(e){ toast(`${ch.name}: ${e.message}`); }
   }
   $("#startStatus").textContent="";
-  return wave2Promises;
+  return [];
 }
 
 /* ---------- Study: scope and session ---------- */
@@ -792,7 +789,8 @@ Rules:
     }
   };
   let lastErr;
-  for(const model of [GEMINI_FAST_MODEL, ...GEMINI_FALLBACK_MODELS]){
+  for(const model of GEMINI_LITE_MODELS){
+    await paceApi();
     const ac = new AbortController();
     const t = setTimeout(()=>ac.abort(), 12000);
     let r;
@@ -1026,7 +1024,7 @@ async function libraryAction(e){
 async function testKey(){
   const st=$("#keyStatus"); st.textContent="Testing...";
   try{
-    const r=await callGemini(`Return a JSON array with exactly one object: {"q":"What is 2 + 2?","a":"4","k":["4"],"diff":"Easy","topic":"Arithmetic"}`, [GEMINI_FAST_MODEL, ...GEMINI_FALLBACK_MODELS], 10000);
+    const r=await callGemini(`Return a JSON array with exactly one object: {"q":"What is 2 + 2?","a":"4","k":["4"],"diff":"Easy","topic":"Arithmetic"}`, GEMINI_LITE_MODELS, 10000);
     st.textContent = Array.isArray(r) && r.length ? `Connection works (${r._model || GEMINI_FAST_MODEL} replied).` : "Connected, but the reply was empty.";
   }catch(e){ st.textContent="Test failed: "+e.message; }
 }
@@ -1065,6 +1063,8 @@ function init(){
   $("#clearKeyBtn").onclick=()=>{ localStorage.removeItem(LS.key); $("#apiKey").value=""; $("#keyStatus").textContent="Key cleared."; renderAll(); };
   $("#resetBtn").onclick=()=>{ if(confirm("Reset XP, streak and history?")){ [LS.xp,LS.streak,LS.last,LS.stats].forEach(k=>localStorage.removeItem(k)); renderHud(); } };
   $("#apiKey").value=localStorage.getItem(LS.key)||"";
+  $("#modelModeSel").value=getModelMode();
+  $("#modelModeSel").onchange=()=>{ localStorage.setItem("sq_model_mode", $("#modelModeSel").value); toast(`Model mode: ${$("#modelModeSel").value==="smart"?"Max Smart (3.8 Flash)":"High Quota (3.5 Flash Lite)"}`); };
   $("#genCountSel").value=String(getGenCount());
   $("#genCountSel").onchange=()=>{ localStorage.setItem("sq_gen_count", $("#genCountSel").value); toast(`Will generate ${$("#genCountSel").value} questions per chapter.`); };
   $("#keyStatus").textContent = getKey() ? "A key is saved in this browser." : "No key saved. Built-in bank only.";
