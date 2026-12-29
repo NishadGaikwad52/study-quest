@@ -285,7 +285,7 @@
 <div id="tab-settings" class="hidden">
   <section class="card">
     <div class="card-h"><h2>Gemini API key</h2></div>
-    <p class="meta">Question generation runs in your browser, so the key is stored in this browser only (localStorage) and sent directly to Google when you generate questions. Without a key, the app uses the built-in CBSE bank only.</p>
+    <p class="meta">Your browser saves the key and sends it directly to Google for Gemini requests. Cloud Sync can include an encrypted copy of the key.</p>
     <div class="row" style="margin-top:12px">
       <div class="grow"><label class="fl" for="apiKey">API key</label><input id="apiKey" type="password" placeholder="AIza..."></div>
       <button class="primary" id="saveKeyBtn">Save key</button>
@@ -313,6 +313,18 @@
       </div>
       <p class="meta" style="margin:0;flex:1">Uses 1 request per chapter with automatic RPM pacing so you stay under free-tier limits.</p>
     </div>
+  </section>
+  <section class="card" id="syncCard">
+    <div class="card-h"><h2>Cloud Sync</h2></div>
+    <p class="meta">Upload from one device and enter the same passphrase to download on another. The cloud copy includes your chapters, documents, saved questions, and Gemini key. Anyone with the passphrase can read or update it and use your key.</p>
+    <label class="fl" for="syncPass">Sync passphrase</label>
+    <input id="syncPass" type="password" minlength="20" maxlength="256" autocomplete="off" spellcheck="false" placeholder="At least 20 characters">
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="syncGenerate">Generate passphrase</button>
+      <button class="primary" id="syncUpload" disabled>Upload this device</button>
+      <button id="syncDownload" disabled>Download cloud copy</button>
+    </div>
+    <p class="meta" id="syncStatus" role="status"></p>
   </section>
   <section class="card">
     <div class="card-h"><h2>Progress</h2></div>
@@ -454,6 +466,169 @@ function dbTx(store, mode, fn){
   });
 }
 const dbAll = store => dbTx(store,"readonly", s=>s.getAll()).then(v=>v||[]);
+
+/* ---------- Cloud Sync ---------- */
+const syncEncoder = new TextEncoder();
+const syncLimit = 4_000_000;
+const syncRevisionKey = "sq_sync_revision";
+const hex = bytes => Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,"0")).join("");
+
+async function syncKeys(passphrase){
+  const input = await crypto.subtle.importKey("raw", syncEncoder.encode(passphrase), "PBKDF2", false, ["deriveBits"]);
+  const rootBytes = await crypto.subtle.deriveBits({
+    name:"PBKDF2", hash:"SHA-256", salt:syncEncoder.encode("study-quest/cloud-sync/v1"), iterations:600000
+  }, input, 256);
+  const root = await crypto.subtle.importKey("raw", rootBytes, "HKDF", false, ["deriveBits","deriveKey"]);
+  const params = purpose => ({
+    name:"HKDF", hash:"SHA-256", salt:new Uint8Array(32), info:syncEncoder.encode(purpose)
+  });
+  const token = hex(await crypto.subtle.deriveBits(params("access"), root, 256));
+  const key = await crypto.subtle.deriveKey(params("encryption"), root, {name:"AES-GCM",length:256}, false, ["encrypt","decrypt"]);
+  const fingerprint = hex(await crypto.subtle.digest("SHA-256", syncEncoder.encode(token)));
+  return { token, key, fingerprint };
+}
+
+async function encryptSync(key, data){
+  const payload = syncEncoder.encode(JSON.stringify(data));
+  if(payload.length+29>syncLimit) throw new Error("This library is too large for the 4 MB cloud copy limit.");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({name:"AES-GCM",iv}, key, payload);
+  const bytes = new Uint8Array(13+encrypted.byteLength);
+  bytes[0]=1; bytes.set(iv,1); bytes.set(new Uint8Array(encrypted),13);
+  return bytes;
+}
+
+async function decryptSync(key, bytes){
+  if(bytes.length<29 || bytes.length>syncLimit || bytes[0]!==1) throw new Error("Unsupported cloud copy.");
+  let decoded;
+  try{
+    decoded = await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(1,13)}, key, bytes.slice(13));
+  }catch(e){ throw new Error("The cloud copy could not be decrypted."); }
+  const data = JSON.parse(new TextDecoder().decode(decoded));
+  const validId = id=>Number.isSafeInteger(id) && id>0;
+  if(!data || !Array.isArray(data.chapters) || !Array.isArray(data.docs) ||
+     !Array.isArray(data.questions) || data.questions.length>800 || typeof data.geminiKey!=="string"){
+    throw new Error("The cloud copy contains invalid data.");
+  }
+  const ids = new Set(data.chapters.map(ch=>ch?.id));
+  const docIds = new Set(data.docs.map(doc=>doc?.id));
+  if(ids.size!==data.chapters.length || docIds.size!==data.docs.length ||
+     !data.chapters.every(ch=>ch && validId(ch.id) && typeof ch.name==="string" && typeof ch.subject==="string") ||
+     !data.docs.every(doc=>doc && validId(doc.id) && ids.has(doc.chapterId) &&
+        typeof doc.title==="string" && typeof doc.text==="string" && Number.isSafeInteger(doc.wordCount)) ||
+     !data.questions.every(q=>q && ids.has(q.chapterId) && typeof q.q==="string" && typeof q.a==="string" &&
+        (q.format!=="mcq" || (Array.isArray(q.options) && q.options.length===4 &&
+         q.options.every(o=>typeof o==="string") && Number.isInteger(q.correct) && q.correct>=0 && q.correct<4)))){
+    throw new Error("The cloud copy contains invalid chapters or questions.");
+  }
+  return data;
+}
+
+async function localSyncCopy(){
+  const tx=state.db.transaction(["chapters","docs"],"readonly");
+  const read = name=>new Promise((resolve,reject)=>{
+    const request=tx.objectStore(name).getAll();
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+  const [chapters,docs]=await Promise.all([read("chapters"),read("docs")]);
+  const ids=new Set(chapters.map(ch=>ch.id));
+  return {
+    chapters, docs:docs.filter(d=>ids.has(d.chapterId)),
+    questions:JSON.parse(localStorage.getItem(LS.gen)||"[]").filter(q=>ids.has(q.chapterId)),
+    geminiKey:localStorage.getItem(LS.key)||""
+  };
+}
+
+async function restoreSyncCopy(data){
+  const previousQuestions=localStorage.getItem(LS.gen);
+  const previousKey=localStorage.getItem(LS.key);
+  const store = (key,value)=>value===null ? localStorage.removeItem(key) : localStorage.setItem(key,value);
+  try{
+    store(LS.gen,JSON.stringify(data.questions));
+    store(LS.key,data.geminiKey||null);
+    await new Promise((resolve,reject)=>{
+      const tx=state.db.transaction(["chapters","docs"],"readwrite");
+      tx.oncomplete=resolve;
+      tx.onabort=()=>reject(tx.error || new Error("Could not restore this library."));
+      for(const name of ["chapters","docs"]){
+        const target=tx.objectStore(name);
+        target.clear();
+        for(const item of data[name]) target.put(item);
+      }
+    });
+  }catch(e){
+    store(LS.gen,previousQuestions);
+    store(LS.key,previousKey);
+    throw e;
+  }
+  $("#apiKey").value=data.geminiKey;
+  $("#keyStatus").textContent=data.geminiKey ? "Gemini key restored from the cloud." : "No Gemini key saved in this browser.";
+  await reloadAll();
+}
+
+async function syncRequest(method, token, headers={}, body){
+  const response = await fetch("/api/sync", {
+    method, cache:"no-store", headers:{...headers, Authorization:`Bearer ${token}`},
+    body, signal:AbortSignal.timeout(20000)
+  });
+  if(!response.ok){
+    const message = await response.json().catch(()=>null);
+    throw new Error(message?.error || "Cloud sync is unavailable on this website.");
+  }
+  return response;
+}
+
+async function syncCopy(upload){
+  const status=$("#syncStatus"), field=$("#syncPass"), card=$("#syncCard");
+  if(card.getAttribute("aria-busy")==="true") return;
+  if(!globalThis.crypto?.subtle){ status.textContent="Cloud sync requires the HTTPS website."; return; }
+  const passphrase=field.value;
+  if(passphrase.trim().length<20 || passphrase.length>256){
+    status.textContent="Enter a passphrase of 20 to 256 characters.";
+    field.focus();
+    return;
+  }
+  card.setAttribute("aria-busy","true");
+  for(const control of card.querySelectorAll("button,input")) control.disabled=true;
+  status.textContent=upload ? "Encrypting and uploading…" : "Downloading and decrypting…";
+  try{
+    const { token,key,fingerprint }=await syncKeys(passphrase);
+    let response;
+    if(upload){
+      const last=JSON.parse(localStorage.getItem(syncRevisionKey)||"null");
+      const revision=last?.fingerprint===fingerprint && last.etag;
+      const data=await encryptSync(key,await localSyncCopy());
+      response=await syncRequest("PUT", token, {
+        "Content-Type":"application/octet-stream",
+        ...(revision ? {"If-Match":revision} : {"If-None-Match":"*"})
+      }, data);
+      status.textContent="Uploaded. Open Cloud Sync on the other device to download.";
+    }else{
+      response=await syncRequest("GET", token);
+      const data=await decryptSync(key,new Uint8Array(await response.arrayBuffer()));
+      const local=await localSyncCopy();
+      if(JSON.stringify(local)!==JSON.stringify(data)){
+        if((local.chapters.length || local.docs.length || local.questions.length || local.geminiKey) &&
+           !confirm("Replace this device’s chapters, documents, saved questions, and Gemini key with the cloud copy?")){
+          status.textContent="Download canceled.";
+          return;
+        }
+        await restoreSyncCopy(data);
+      }
+      status.textContent="Cloud copy downloaded.";
+    }
+    const etag=response.headers.get("ETag");
+    if(etag) localStorage.setItem(syncRevisionKey,JSON.stringify({fingerprint,etag}));
+    field.value="";
+    field.type="password";
+  }catch(e){
+    status.textContent=e.name==="TimeoutError" ? "Cloud sync timed out. Try again." : e.message;
+  }finally{
+    for(const control of card.querySelectorAll("button,input")) control.disabled=false;
+    card.removeAttribute("aria-busy");
+  }
+}
 
 async function reloadAll(){
   state.chapters = await dbAll("chapters");
@@ -1134,6 +1309,16 @@ function init(){
   $("#saveKeyBtn").onclick=()=>{ localStorage.setItem(LS.key,$("#apiKey").value.trim()); $("#keyStatus").textContent="Key saved in this browser."; renderAll(); };
   $("#testKeyBtn").onclick=testKey;
   $("#clearKeyBtn").onclick=()=>{ localStorage.removeItem(LS.key); $("#apiKey").value=""; $("#keyStatus").textContent="Key cleared."; renderAll(); };
+  $("#syncGenerate").onclick=()=>{
+    if(!globalThis.crypto?.subtle){ $("#syncStatus").textContent="Cloud sync requires the HTTPS website."; return; }
+    const field=$("#syncPass");
+    field.value=hex(crypto.getRandomValues(new Uint8Array(16)));
+    field.type="text";
+    field.select();
+    $("#syncStatus").textContent="Save this passphrase somewhere private before uploading. You’ll need it on the other device.";
+  };
+  $("#syncUpload").onclick=()=>syncCopy(true);
+  $("#syncDownload").onclick=()=>syncCopy(false);
   $("#resetBtn").onclick=()=>{ if(confirm("Reset XP, streak and history?")){ [LS.xp,LS.streak,LS.last,LS.stats].forEach(k=>localStorage.removeItem(k)); renderHud(); } };
   $("#apiKey").value=localStorage.getItem(LS.key)||"";
   $("#modelModeSel").value=getModelMode();
@@ -1143,7 +1328,10 @@ function init(){
   $("#keyStatus").textContent = getKey() ? "A key is saved in this browser." : "No key saved. Built-in bank only.";
 
   renderHud(); renderScope(); renderUploadForm();
-  openDb().then(db=>{ state.db=db; return reloadAll(); }).catch(()=>toast("IndexedDB unavailable; library cannot be saved."));
+  openDb().then(db=>{ state.db=db; return reloadAll(); }).then(()=>{
+    $("#syncUpload").disabled=false;
+    $("#syncDownload").disabled=false;
+  }).catch(()=>toast("IndexedDB unavailable; library cannot be saved."));
 }
 init();
 })();
