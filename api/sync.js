@@ -24,13 +24,14 @@ export default {
         const result = await get(path, { access: "private", useCache: false });
         if (!result) return reply(404, "There is no cloud copy for this passphrase.");
         return new Response(result.stream, {
-          headers: { ...headers, "Content-Type": "application/octet-stream", ETag: result.blob.etag }
+          headers: { ...headers, "Content-Type": "application/octet-stream", "X-Sync-Revision": result.blob.etag }
         });
       }
 
-      const revision = request.headers.get("If-Match");
-      const creating = request.headers.get("If-None-Match") === "*";
-      if (creating === Boolean(revision)) return reply(428, "A sync revision is required.");
+      // Keep HTTP cache preconditions separate from the Blob write precondition.
+      const revision = request.headers.get("X-Sync-Revision");
+      const creating = revision === "new";
+      if (!revision) return reply(428, "A sync revision is required.");
       if (request.headers.get("Content-Type") !== "application/octet-stream") {
         return reply(415, "Expected an encrypted snapshot.");
       }
@@ -47,11 +48,11 @@ export default {
         contentType: "application/octet-stream",
         ...(creating ? { allowOverwrite: false } : { allowOverwrite: true, ifMatch: revision })
       });
-      return new Response(null, { status: 204, headers: { ...headers, ETag: result.etag } });
+      return new Response(null, { status: 204, headers: { ...headers, "X-Sync-Revision": result.etag } });
     } catch (error) {
       // Blob rejects a create on an occupied pathname separately from an ETag mismatch.
       if (error instanceof BlobPreconditionFailedError ||
-          (request.headers.get("If-None-Match") === "*" && /already exists|allowOverwrite/i.test(error.message))) {
+          (request.headers.get("X-Sync-Revision") === "new" && /already exists|allowOverwrite/i.test(error.message))) {
         return reply(409, "The cloud copy changed. Download it before uploading again.");
       }
       return reply(502, "Cloud sync storage is temporarily unavailable.");

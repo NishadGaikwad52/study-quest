@@ -601,7 +601,7 @@ async function syncCopy(upload){
       const data=await encryptSync(key,await localSyncCopy());
       response=await syncRequest("PUT", token, {
         "Content-Type":"application/octet-stream",
-        ...(revision ? {"If-Match":revision} : {"If-None-Match":"*"})
+        "X-Sync-Revision":revision || "new"
       }, data);
       status.textContent="Uploaded. Open Cloud Sync on the other device to download.";
     }else{
@@ -618,7 +618,7 @@ async function syncCopy(upload){
       }
       status.textContent="Cloud copy downloaded.";
     }
-    const etag=response.headers.get("ETag");
+    const etag=response.headers.get("X-Sync-Revision");
     if(etag) localStorage.setItem(syncRevisionKey,JSON.stringify({fingerprint,etag}));
     field.value="";
     field.type="password";
