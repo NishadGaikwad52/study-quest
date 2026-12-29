@@ -76,7 +76,6 @@
   .badge.easy{border-color:var(--good);color:var(--good);}
   .badge.medium{border-color:var(--mid);color:var(--mid);}
   .badge.hard{border-color:var(--coral);color:var(--coral);}
-  .status-pill{font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--coral);margin-left:8px;}
 
   .dd{border:1px solid var(--line2);border-radius:8px;background:var(--bg);}
   .dd summary{padding:8px 10px;cursor:pointer;font-size:14px;list-style:none;}
@@ -97,6 +96,10 @@
   ul.doc-list li:first-child{border-top:none;}
 
   .q{font-family:'Instrument Sans',system-ui,sans-serif;font-size:21px;font-weight:600;line-height:1.45;letter-spacing:-.01em;margin:16px 0 20px;color:var(--text);}
+  .choices{min-width:0;margin:0;padding:0;border:0;}
+  .choices label{align-items:flex-start;background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;}
+  .choices label:has(input:checked){border-color:var(--accent);}
+  .choices input{flex:none;margin-top:5px;accent-color:var(--accent);}
   .timer{font-family:'Spline Sans Mono',monospace;font-size:17px;color:var(--accent);font-variant-numeric:tabular-nums;}
   .inset{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;white-space:pre-wrap;font-size:14px;}
   .cap{font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px;}
@@ -144,8 +147,13 @@
       <button data-mode="exam">Exam</button>
     </div>
     <p class="meta" id="modeDesc" style="margin:10px 0 16px"></p>
+    <div class="chips" id="formatChips" role="group" aria-label="Answer format">
+      <button class="active" data-format="written" aria-pressed="true">Written</button>
+      <button data-format="mcq" aria-pressed="false">Multiple choice</button>
+    </div>
+    <p class="meta hidden" id="mcqInfo">Multiple-choice questions come from your chapter documents. Correct answers earn 10 XP.</p>
 
-    <div class="grid2">
+    <div class="grid2" style="margin-top:16px">
       <div>
         <label class="fl" for="subjectSel">Subject</label>
         <select id="subjectSel"></select>
@@ -171,13 +179,13 @@
       </div>
     </div>
     <p class="meta" id="examInfo" style="margin:12px 0 0"></p>
-    <label class="check" style="margin-top:14px"><input type="checkbox" id="bankChk"> Also mix in built-in CBSE Class 9 bank for this subject</label>
+    <label class="check" id="bankWrap" style="margin-top:14px"><input type="checkbox" id="bankChk"> Also mix in built-in CBSE Class 9 bank for this subject</label>
     <div class="row" style="margin-top:12px"><button class="primary" id="startBtn">Start session</button><span class="meta" id="startStatus"></span></div>
   </section>
 
   <section class="card hidden" id="sessionCard">
     <div class="card-h">
-      <div><span class="meta mono" id="progressTxt"></span><span class="status-pill hidden" id="waveStatus"></span></div>
+      <span class="meta mono" id="progressTxt"></span>
       <div class="row" style="gap:12px">
         <div class="timer" id="timerDisplay">00:00</div>
         <button id="timerToggle">Pause timer</button>
@@ -186,17 +194,24 @@
     <div id="questionArea">
       <div><span class="badge subj" id="qSubject"></span><span class="badge" id="qSource"></span><span class="badge" id="qDiff"></span></div>
       <div class="q" id="qText"></div>
-      <label class="fl" for="answerBox">Your answer</label>
-      <textarea id="answerBox" placeholder="Recall as much as you can before grading..."></textarea>
+      <div id="writtenAnswer">
+        <label class="fl" for="answerBox">Your answer</label>
+        <textarea id="answerBox" placeholder="Recall as much as you can before grading..."></textarea>
+      </div>
+      <fieldset class="choices hidden" id="mcqChoices">
+        <legend class="cap">Choose one answer</legend>
+        <div class="stack" id="mcqOptions"></div>
+      </fieldset>
       <div class="row" style="margin-top:12px">
         <button class="primary" id="gradeBtn">Evaluate / Grade</button>
         <button id="skipBtn">Skip</button>
       </div>
     </div>
+    <p class="hidden" id="sessionDone">Session complete. Nice work.</p>
     <div id="evalArea" class="hidden" style="margin-top:18px">
       <div id="aiVerdictWrap" class="hidden" style="margin-bottom:16px">
-        <div class="cap">AI Evaluation</div>
-        <div class="inset" id="aiVerdictBox"></div>
+        <div class="cap" id="verdictTitle">AI evaluation</div>
+        <div class="inset" id="aiVerdictBox" role="status"></div>
         <div class="row" style="margin-top:12px"><button class="primary" id="nextQBtn">Next question</button></div>
       </div>
       <div class="cap">Model answer</div>
@@ -323,6 +338,7 @@ const GEMINI_FAST_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_SMART_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 const GEMINI_LITE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"];
 const DEFAULT_QS_PER_GEN = 8;
+const MCQ_CORRECT_XP = 10;
 function getGenCount(){ return Math.max(3, Math.min(25, Number(localStorage.getItem("sq_gen_count")) || DEFAULT_QS_PER_GEN)); }
 function getModelMode(){ return localStorage.getItem("sq_model_mode") || "lite"; }
 function getActiveModels(){ return getModelMode()==="smart" ? GEMINI_SMART_MODELS : GEMINI_LITE_MODELS; }
@@ -369,7 +385,7 @@ const BANK = [
 /* ---------- State and helpers ---------- */
 const LS = { xp:"sq_xp", streak:"sq_streak", last:"sq_lastday", stats:"sq_stats", key:"sq_gemini_key", gen:"sq_generated" };
 const state = {
-  mode:"practice", cur:null, queue:[], idx:0, timerOn:true, timerSec:0, timerIv:null, limitSec:0,
+  mode:"practice", format:"written", sessionMode:"practice", cur:null, queue:[], idx:0, timerOn:true, timerSec:0, timerIv:null, limitSec:0,
   db:null, chapters:[], docs:[], gen:[]
 };
 const $ = s => document.querySelector(s);
@@ -386,7 +402,7 @@ function saveGen(){ state.gen = state.gen.slice(-800); localStorage.setItem(LS.g
 function chaptersOf(sub){ return state.chapters.filter(c => c.subject === sub).sort((a,b)=>a.name.localeCompare(b.name)); }
 function subjectsWithChapters(){ return [...new Set(state.chapters.map(c=>c.subject))].sort(); }
 function docsOf(chId){ return state.docs.filter(d => d.chapterId === chId); }
-function qCountOf(chId){ return state.gen.filter(g => g.chapterId === chId).length; }
+function qCountOf(chId, format="written"){ return state.gen.filter(g => g.chapterId === chId && (g.format || "written") === format).length; }
 
 /* ---------- Gamification ---------- */
 function xpForLevel(l){ return 100 * l * l; }
@@ -477,7 +493,7 @@ async function extractPdf(file){
 }
 
 /* ---------- Gemini ---------- */
-async function callGemini(prompt, models, timeoutMs=20000){
+async function callGemini(prompt, models, timeoutMs=20000, format="written"){
   const key=getKey(); if(!key) throw new Error("No Gemini key. Add one in Settings.");
   const body={
     contents:[{parts:[{text:prompt}]}],
@@ -493,6 +509,12 @@ async function callGemini(prompt, models, timeoutMs=20000){
       }
     }
   };
+  if(format==="mcq"){
+    const schema=body.generationConfig.responseSchema.items;
+    schema.properties.options={type:"ARRAY",items:{type:"STRING"},minItems:4,maxItems:4};
+    schema.properties.correct={type:"INTEGER",minimum:0,maximum:3};
+    schema.required=["q","a","diff","options","correct"];
+  }
   let lastErr;
   const list = models || getActiveModels();
   for(const model of list){
@@ -525,7 +547,7 @@ async function callGemini(prompt, models, timeoutMs=20000){
   throw lastErr || new Error("Gemini request failed.");
 }
 
-function buildPrompt(ch, text, count, focus){
+function buildPrompt(ch, text, count, focus, format="written"){
   const subj = (ch.subject||"").trim();
   const isMath = /^math/i.test(subj);
   const isPhysChem = /^(physics|chemistry|science)/i.test(subj);
@@ -588,7 +610,7 @@ function buildPrompt(ch, text, count, focus){
 
   return `You are a question setter for CBSE Class 9 and NSEJS (National Science Exam for Junior Students) style preparation.
 Subject: ${ch.subject}. Chapter: ${ch.name}.
-Write exactly ${count} high-yield ACTIVE RECALL questions using only the study material below.
+Write exactly ${count} high-yield ${format==="mcq" ? "MULTIPLE-CHOICE" : "ACTIVE RECALL"} questions using only the study material below.
 ${focusLine}
 
 Rules:
@@ -596,8 +618,12 @@ Rules:
 - Do NOT ask vague prompts such as "what do you understand", "explain in your own words", "summarise this passage", or yes/no questions.${subjectGuard}
 - VARIETY RULE: Do NOT follow the same question template or phrasing twice in a row. Mix formats across the set (e.g., direct calculation/problem, "spot & fix the error", compare/contrast, "predict what happens if...", derivation/proof, applied real-world scenario). Spread questions across different sub-topics and across Easy, Medium, and Hard difficulties.
 - ${isMath || isPhysChem ? "Use only the concepts, formulas, and methods from the material (you may create clean numerical values/datasets for practice problems)." : "Stay strictly within the material. Do not invent facts or numbers."}
-- "a" is the model answer: exam-style, 2 to 4 sentences. For math and numericals, show the key steps and the final value with units.
-- "k" is 3 to 4 short key points or steps that a full-marks answer must contain.
+${format==="mcq"
+  ? `- "options" contains exactly four distinct choices in the same language as the question. Exactly one choice is correct; the other three should be plausible mistakes. Avoid "all of the above", "none of the above", and references to choice letters or positions.
+- "correct" is the zero-based index of the correct choice. Check that the index matches the explanation.
+- "a" briefly explains why that choice is correct. For numerical questions, show the key calculation.`
+  : `- "a" is the model answer: exam-style, 2 to 4 sentences. For math and numericals, show the key steps and the final value with units.
+- "k" is 3 to 4 short key points or steps that a full-marks answer must contain.`}
 - "diff" is one of Easy, Medium, Hard. "topic" is the specific sub-topic in 2 to 5 words.
 - Write questions in English unless the material is in Marathi, in which case write in Marathi.
 
@@ -605,44 +631,53 @@ STUDY MATERIAL:
 ${text}`;
 }
 
-function mapGenItems(ch, arr, tag){
+function mapGenItems(ch, arr, format){
   const now=Date.now();
   const isStem = /^(math|physics|chemistry|science|bio)/i.test((ch.subject||"").trim());
   const histRe = /\b(history|who wrote|who invented|who discovered|bce|ce\b|century|born in|treatise)\b/i;
   return (Array.isArray(arr)?arr:[])
     .filter(x=>x&&x.q&&x.a && (!isStem || (!histRe.test(x.q) && !histRe.test(x.topic||""))))
-    .map((x,i)=>({
-      id:`g-${now}-${tag}-${i}`, chapterId:ch.id, subject:ch.subject, topic:x.topic||ch.name,
-      diff:x.diff||"Medium", q:x.q, a:x.a, k:Array.isArray(x.k)?x.k:[], src:"gemini"
-    }));
+    .flatMap((x,i)=>{
+      const item={
+        id:`g-${now}-${format}-${i}`, chapterId:ch.id, subject:ch.subject, topic:x.topic||ch.name,
+        diff:x.diff||"Medium", q:x.q, a:x.a, k:Array.isArray(x.k)?x.k:[], src:"gemini", format
+      };
+      if(format==="written") return [item];
+      if(!Array.isArray(x.options) || x.options.length!==4 ||
+         !x.options.every(o=>typeof o==="string" && o.trim()) ||
+         !Number.isInteger(x.correct) || x.correct<0 || x.correct>=4) return [];
+      const options=x.options.map(o=>o.trim());
+      if(new Set(options.map(o=>o.toLowerCase())).size!==4) return [];
+      return [{...item, options, correct:x.correct}];
+    });
 }
 
-async function generateForChapter(ch, count){
+async function generateForChapter(ch, count, format="written", replace=false){
   const docs=docsOf(ch.id);
   if(!docs.length) throw new Error(`"${ch.name}" has no documents yet.`);
   const text=docs.map(d=>`### ${d.kind}: ${d.title}\n${d.text}`).join("\n\n").slice(0,22000);
   if(!text.replace(/###[^\n]*\n/g,"").trim()) throw new Error(`"${ch.name}" has no readable text.`);
-  const arr = await callGemini(buildPrompt(ch, text, count, "all"), getActiveModels(), 25000);
-  const items = mapGenItems(ch, arr, "g");
+  const arr = await callGemini(buildPrompt(ch, text, count, "all", format), getActiveModels(), 25000, format);
+  const items = mapGenItems(ch, arr, format);
   if(!items.length) throw new Error("The model returned no questions.");
+  if(!state.chapters.some(c=>c.id===ch.id)) throw new Error("The chapter was deleted.");
+  if(replace) state.gen=state.gen.filter(g=>g.chapterId!==ch.id || (g.format || "written")!==format);
   state.gen.push(...items); saveGen();
-  return { fastCount: items.length, wave2P: Promise.resolve(0) };
+  return items.length;
 }
 
-async function ensureQuestions(chapters){
-  if(!getKey()) return [];
-  const needed = chapters.filter(ch=>qCountOf(ch.id)===0 && docsOf(ch.id).length>0);
-  if(!needed.length) return [];
+async function ensureQuestions(chapters, format){
+  if(!getKey()) return;
+  const needed = chapters.filter(ch=>qCountOf(ch.id, format)===0 && docsOf(ch.id).length>0);
   for(let i=0; i<needed.length; i++){
     const ch = needed[i];
     $("#startStatus").textContent = needed.length===1
       ? `Generating questions for ${ch.name}...`
       : `Generating (${i+1}/${needed.length}): ${ch.name}...`;
-    try{ await generateForChapter(ch, getGenCount()); }
+    try{ await generateForChapter(ch, getGenCount(), format); }
     catch(e){ toast(`${ch.name}: ${e.message}`); }
   }
   $("#startStatus").textContent="";
-  return [];
 }
 
 /* ---------- Study: scope and session ---------- */
@@ -666,7 +701,7 @@ function renderScope(){
   $("#timerWrap").classList.toggle("hidden", state.mode!=="test");
   $("#examInfo").classList.toggle("hidden", state.mode!=="exam");
   $("#chapterSel").innerHTML = `<option value="all">All chapters (${chs.length})</option>` + chs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("");
-  $("#chapterChecks").innerHTML = chs.map(c=>`<label class="check"><input type="checkbox" value="${c.id}" checked> ${esc(c.name)} <span class="meta">${docsOf(c.id).length} doc(s), ${qCountOf(c.id)} Qs</span></label>`).join("") || `<p class="meta">No chapters in this subject.</p>`;
+  $("#chapterChecks").innerHTML = chs.map(c=>`<label class="check"><input type="checkbox" value="${c.id}" checked> ${esc(c.name)} <span class="meta">${docsOf(c.id).length} doc(s), ${qCountOf(c.id, state.format)} Qs</span></label>`).join("") || `<p class="meta">No chapters in this subject.</p>`;
   updateChapterDd();
   $("#examInfo").textContent = `Exam covers all ${chs.length} chapter(s) in ${sub||"this subject"}.`;
 }
@@ -680,42 +715,33 @@ async function startSession(){
   if(!sub){ toast("Add a chapter in Library first."); return; }
   const chs=scopeChapters();
   if(!chs.length){ toast("Select at least one chapter."); return; }
-  const btn=$("#startBtn"); btn.disabled=true;
-  const maxExam = state.mode==="exam" ? (Number($("#examCount").value)||10) : Infinity;
-  const sessionToken = Date.now();
-  state.sessionToken = sessionToken;
-  const onWave2 = (items)=>{
-    if(state.sessionToken!==sessionToken || !items.length) return;
-    const room = maxExam - state.queue.length;
-    if(room <= 0) return;
-    const add = shuffle(items).slice(0, room);
-    state.queue.push(...add);
-    if(state.cur) $("#progressTxt").textContent=`${state.mode.toUpperCase()} · ${state.idx+1} / ${state.queue.length}`;
-    renderLibrary();
-  };
-  const wave2Promises = await ensureQuestions(chs, onWave2);
-  btn.disabled=false;
-  const includeBank=$("#bankChk").checked;
+  const btn=$("#startBtn");
+  if(btn.disabled) return;
+  const {mode, format}=state;
+  const limitSec = (mode==="test" && $("#timedSel").value==="timed") ? 300 : 0;
+  const maxExam = mode==="exam" ? (Number($("#examCount").value)||10) : Infinity;
+  const includeBank=format==="written" && $("#bankChk").checked;
+  btn.disabled=true;
+  try{ await ensureQuestions(chs, format); }
+  finally{ btn.disabled=false; }
   let pool=[];
   if(includeBank) pool.push(...BANK.filter(b=>b.subject===sub).map(b=>({...b, src:"bank"})));
-  const ids=chs.map(c=>c.id);
-  pool.push(...state.gen.filter(g=>ids.includes(g.chapterId)));
-  if(!pool.length){ toast(getKey() ? "No questions could be generated for this selection." : "No questions yet. Add a Gemini key in Settings or enable the built-in bank."); return; }
-  pool=shuffle(pool);
-  if(state.mode==="exam") pool=pool.slice(0, maxExam);
-  state.queue=pool; state.idx=0;
-  state.limitSec = (state.mode==="test" && $("#timedSel").value==="timed") ? 300 : 0;
-  $("#sessionCard").classList.remove("hidden");
-  const ws=$("#waveStatus");
-  if(wave2Promises.length){
-    ws.textContent="· loading deeper Qs…";
-    ws.classList.remove("hidden");
-    Promise.all(wave2Promises).then(()=>{
-      if(state.sessionToken===sessionToken) ws.classList.add("hidden");
-    });
-  } else {
-    ws.classList.add("hidden");
+  const ids=new Set(chs.map(c=>c.id));
+  pool.push(...state.gen.filter(g=>ids.has(g.chapterId) && (g.format || "written")===format));
+  if(!pool.length){
+    const noKey=format==="mcq"
+      ? "Add a Gemini key in Settings to create multiple-choice questions."
+      : "No questions yet. Add a Gemini key in Settings or enable the built-in bank.";
+    toast(getKey() ? "No questions could be generated for this selection." : noKey);
+    return;
   }
+  pool=shuffle(pool);
+  if(mode==="exam") pool=pool.slice(0, maxExam);
+  state.queue=pool; state.idx=0;
+  state.sessionMode=mode;
+  state.limitSec=limitSec;
+  $("#sessionCard").classList.remove("hidden");
+  renderLibrary();
   showQuestion(); touchStreak(); renderHud();
   $("#sessionCard").scrollIntoView({behavior:"smooth", block:"start"});
 }
@@ -723,19 +749,30 @@ function chapterName(id){ const c=state.chapters.find(x=>x.id===id); return c?c.
 function showQuestion(){
   stopTimer();
   const q=state.queue[state.idx];
+  state.cur=q || null;
+  $("#questionArea").classList.toggle("hidden", !q);
+  $("#sessionDone").classList.toggle("hidden", !!q);
+  $("#evalArea").classList.add("hidden");
   if(!q){
-    $("#questionArea").innerHTML=`<p>Session complete. Nice work.</p>`;
-    $("#evalArea").classList.add("hidden"); $("#progressTxt").textContent=state.mode.toUpperCase()+" · finished"; return;
+    $("#progressTxt").textContent=state.sessionMode.toUpperCase()+" · finished";
+    return;
   }
-  state.cur=q;
-  $("#progressTxt").textContent=`${state.mode.toUpperCase()} · ${state.idx+1} / ${state.queue.length}`;
+  const isMcq=q.format==="mcq";
+  $("#progressTxt").textContent=`${state.sessionMode.toUpperCase()}${isMcq?" · MCQ":""} · ${state.idx+1} / ${state.queue.length}`;
   $("#qSubject").textContent=q.subject;
   $("#qSource").textContent= q.src==="bank" ? `CBSE bank · ${q.topic||""}` : `${chapterName(q.chapterId)} · ${q.topic||""}`;
   const d=(q.diff||"").toLowerCase();
   $("#qDiff").textContent=q.diff||""; $("#qDiff").className="badge "+(["easy","medium","hard"].includes(d)?d:"");
   $("#qText").textContent=q.q;
+  $("#writtenAnswer").classList.toggle("hidden", isMcq);
+  $("#mcqChoices").classList.toggle("hidden", !isMcq);
+  $("#mcqChoices").disabled=false;
+  $("#mcqOptions").innerHTML=isMcq ? shuffle(q.options.map((option,i)=>({option,i}))).map(({option,i})=>
+    `<label class="check"><input type="radio" name="mcqAnswer" value="${i}"> <span>${esc(option)}</span></label>`
+  ).join("") : "";
   $("#answerBox").value=""; $("#answerBox").disabled=false;
-  $("#evalArea").classList.add("hidden"); $("#gradeBtn").disabled=false; $("#skipBtn").disabled=false;
+  $("#gradeBtn").textContent=isMcq ? "Check answer" : "Evaluate / Grade";
+  $("#gradeBtn").disabled=isMcq; $("#skipBtn").disabled=false;
   state.timerSec=0; state.timerOn=true; $("#timerToggle").textContent="Pause timer";
   startTimer();
 }
@@ -818,7 +855,31 @@ Rules:
 }
 
 async function grade(){
-  const q=state.cur; if(!q) return;
+  const q=state.cur; if(!q || $("#gradeBtn").disabled) return;
+  if(q.format==="mcq"){
+    const selected=$("#mcqOptions input:checked");
+    if(!selected) return;
+    const correct=Number(selected.value)===q.correct;
+    const xp=correct ? MCQ_CORRECT_XP : 0;
+    $("#mcqChoices").disabled=true;
+    $("#gradeBtn").disabled=true; $("#skipBtn").disabled=true;
+    stopTimer();
+    $("#verdictTitle").textContent="Result";
+    $("#aiVerdictBox").innerHTML=`<span class="badge ${correct?"easy":"hard"}">${correct?"Correct":"Incorrect"}</span><span class="badge subj">+${xp} XP</span><div>Correct answer: ${esc(q.options[q.correct])}</div>`;
+    $("#modelAnswer").textContent=q.a;
+    $("#kpCap").classList.add("hidden");
+    $("#keyPoints").classList.add("hidden");
+    $("#selfRateWrap").classList.add("hidden");
+    $("#aiVerdictWrap").classList.remove("hidden");
+    $("#evalArea").classList.remove("hidden");
+    awardXp(xp); touchStreak(); recordStat(q.subject, correct ? 2 : 0); renderHud();
+    $("#nextQBtn").focus();
+    return;
+  }
+  const queue=state.queue;
+  $("#verdictTitle").textContent="AI evaluation";
+  $("#kpCap").classList.remove("hidden");
+  $("#keyPoints").classList.remove("hidden");
   const userAns=$("#answerBox").value.trim();
   const keyPoints=(q.k&&q.k.length ? q.k : ["Core idea covered","Key term used","Explanation or derivation complete"]);
   $("#modelAnswer").textContent=q.a;
@@ -856,10 +917,12 @@ async function grade(){
     $("#gradeBtn").textContent="Grading...";
     try{
       const res = await callGeminiGrade(q, userAns, keyPoints);
+      if(state.queue!==queue || state.cur!==q) return;
       $("#gradeBtn").textContent="Evaluate / Grade";
       applyAiResult(res);
       return;
     }catch(e){
+      if(state.queue!==queue || state.cur!==q) return;
       $("#gradeBtn").textContent="Evaluate / Grade";
       toast("AI grading unavailable ("+e.message+"), falling back to self-grade.");
     }
@@ -879,7 +942,7 @@ function updatePreview(){
   $("#xpPreview").textContent=`Checklist coverage ${got}/${total}: bonus ${bonus} XP. Fail 5, Hard 10, Good 20, Easy 30 XP base.`;
 }
 function rate(r){
-  const q=state.cur; if(!q) return;
+  const q=state.cur; if(!q || q.format==="mcq") return;
   const total=$$("#keyPoints input").length, got=$$("#keyPoints input:checked").length;
   const base=[5,10,20,30][r], bonus= total ? Math.round(20*got/total) : 0;
   const xp=base+bonus;
@@ -901,10 +964,10 @@ function renderLibrary(){
         const docs=docsOf(ch.id);
         return `<div class="chapter">
           <div class="chapter-head">
-            <div><b>${esc(ch.name)}</b><div class="meta">${docs.length} document(s) · ${qCountOf(ch.id)} questions</div></div>
+            <div><b>${esc(ch.name)}</b><div class="meta">${docs.length} document(s) · ${qCountOf(ch.id)} written · ${qCountOf(ch.id, "mcq")} MCQ</div></div>
             <div class="btn-row">
-              <button data-act="gen" data-id="${ch.id}">+ More Qs</button>
-              <button data-act="regen" data-id="${ch.id}">Regenerate</button>
+              <button data-act="gen" data-id="${ch.id}">+ Written Qs</button>
+              <button data-act="regen" data-id="${ch.id}">Regenerate written</button>
               <button data-act="adddoc" data-id="${ch.id}">Add document</button>
               <button class="danger" data-act="delch" data-id="${ch.id}">Delete chapter</button>
             </div>
@@ -968,8 +1031,7 @@ async function saveUpload(){
     $("#upChapter").value=String(chapter.id); refreshUpChapters();
     if(getKey() && qCountOf(chapter.id)===0){
       status.textContent="Saved · pre-generating questions in background...";
-      generateForChapter(chapter, getGenCount(), ()=>renderAll())
-        .then(res=>{ renderAll(); return res.wave2P; })
+      generateForChapter(chapter, getGenCount())
         .then(()=>{ renderAll(); status.textContent="Saved · questions ready."; })
         .catch(()=>{ status.textContent="Saved."; });
     }
@@ -991,15 +1053,9 @@ async function libraryAction(e){
     const ch=state.chapters.find(c=>c.id===id); if(!ch) return;
     if(!getKey()){ toast("Add a Gemini key in Settings first."); return; }
     b.disabled=true;
-    if(b.dataset.act==="regen"){
-      state.gen = state.gen.filter(g=>g.chapterId!==id); saveGen(); renderAll();
-    }
     try{
-      const res=await generateForChapter(ch, getGenCount(), ()=>renderAll());
-      toast(`Added ${res.fastCount} fast questions to ${ch.name} (deeper Qs loading...)`);
-      renderAll();
-      const extra=await res.wave2P;
-      if(extra) toast(`Added ${extra} deeper questions to ${ch.name}`);
+      const count=await generateForChapter(ch, getGenCount(), "written", b.dataset.act==="regen");
+      toast(`Saved ${count} written questions for ${ch.name}`);
     }catch(err){ toast("Generation failed: "+err.message); }
     b.disabled=false; renderAll();
     return;
@@ -1042,12 +1098,29 @@ function init(){
     state.mode=b.dataset.mode; $$("#modeChips button").forEach(x=>x.classList.toggle("active",x===b));
     renderScope();
   });
+  $$("#formatChips button").forEach(b=>b.onclick=()=>{
+    state.format=b.dataset.format;
+    $$("#formatChips button").forEach(x=>{
+      x.classList.toggle("active", x===b);
+      x.setAttribute("aria-pressed", String(x===b));
+    });
+    const isMcq=state.format==="mcq";
+    $("#mcqInfo").classList.toggle("hidden", !isMcq);
+    $("#bankWrap").classList.toggle("hidden", isMcq);
+    const selected=new Set($$("#chapterChecks input:checked").map(x=>x.value));
+    const chapter=$("#chapterSel").value;
+    renderScope();
+    $("#chapterSel").value=chapter;
+    $$("#chapterChecks input").forEach(x=>{ x.checked=selected.has(x.value); });
+    updateChapterDd();
+  });
   $("#subjectSel").onchange=renderScope;
   $("#chapterChecks").onchange=updateChapterDd;
   $("#startBtn").onclick=startSession;
   $("#timedSel").onchange=()=>{ if(state.queue.length) toast("Timer applies from next question."); };
   $("#timerToggle").onclick=()=>{ state.timerOn=!state.timerOn; $("#timerToggle").textContent=state.timerOn?"Pause timer":"Resume timer"; };
   $("#gradeBtn").onclick=grade;
+  $("#mcqOptions").onchange=()=>{ $("#gradeBtn").disabled=false; };
   $("#nextQBtn").onclick=()=>{ state.idx++; showQuestion(); };
   $("#skipBtn").onclick=()=>{ state.idx++; showQuestion(); };
   $$(".ratings button").forEach(b=>b.onclick=()=>rate(Number(b.dataset.rate)));
